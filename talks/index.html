@@ -218,6 +218,11 @@
   .site-retour { display: inline-block; margin-bottom: 6px; color: var(--color-fg-muted, inherit); text-decoration: none; font-size: 0.875rem; opacity: .75; }
   .site-retour:hover { opacity: 1; text-decoration: underline; }
   .bt-theme-alerte { color: #c2362b; }
+  .cle { margin: 10px 0 18px; padding: 12px 14px; border: 1px solid var(--color-border-line, #ddd); border-radius: 10px; font-size: 0.9375rem; }
+  .cle p, .cle ol { margin: 6px 0; }
+  .cle summary { cursor: pointer; color: var(--color-fg-muted, inherit); }
+  .cle-ligne { display: flex; gap: 8px; margin: 8px 0; }
+  .cle-ligne input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 0.8125rem; padding: 6px 8px; }
 </style>
 </head>
 <body>
@@ -228,6 +233,54 @@
     Apéro Talk, Le Briefing, Amio et Causeries de Comptoir, suivis en continu depuis le
     <a href="https://github.com/microeconomie/best-notif">dépôt best-notif</a>.
   </p>
+
+<div class="cle" id="cle-veilles" hidden></div>
+<script>
+  // ---- clé des veilles ----
+  // Les veilles envoient la base ici avec une clé (secret GitHub BN_TOKEN du dépôt best-notif).
+  // Elle est générée dans ce navigateur, montrée une seule fois, et seule son empreinte est
+  // enregistrée dans Supabase (bn_set_token). En générer une nouvelle invalide l'ancienne.
+  (function () {
+    const el = document.getElementById('cle-veilles');
+    const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
+    async function afficher(etat, cle, erreur) {
+      el.hidden = false;
+      if (etat === 'aucune') {
+        el.innerHTML = `<b>Les veilles n'ont pas encore de clé pour envoyer la base ici.</b>
+          <p>Génère-la, puis colle-la dans GitHub. Elle ne sera montrée qu'une fois.</p>
+          <button type="button" class="bt-bouton" id="cle-go">Générer la clé des veilles</button>`;
+      } else if (etat === 'ok') {
+        el.innerHTML = `<details><summary>Clé des veilles : enregistrée</summary>
+          <p>Une nouvelle clé remplace l'ancienne : il faudra aussi la recoller dans GitHub, sinon les veilles ne pourront plus envoyer la base.</p>
+          <button type="button" class="bt-bouton" id="cle-go">Générer une nouvelle clé</button></details>`;
+      } else if (etat === 'montree') {
+        el.innerHTML = `<b>Clé des veilles enregistrée. Copie-la maintenant, elle ne sera plus affichée.</b>
+          <div class="cle-ligne"><input id="cle-val" readonly value="${cle}" aria-label="Clé des veilles"><button type="button" class="bt-bouton" id="cle-copier">Copier</button></div>
+          <ol><li>Sur GitHub, ouvre le dépôt <b>best-notif</b>, puis Settings.</li>
+          <li>Menu de gauche : Secrets and variables, puis Actions.</li>
+          <li>New repository secret. Name : <code>BN_TOKEN</code>. Secret : colle la clé. Add secret.</li></ol>`;
+        document.getElementById('cle-copier').onclick = async (e) => {
+          const champ = document.getElementById('cle-val');
+          try { await navigator.clipboard.writeText(champ.value); e.target.textContent = 'Copiée'; }
+          catch (err) { champ.select(); e.target.textContent = 'Sélectionnée, à copier'; }
+        };
+      }
+      if (erreur) el.insertAdjacentHTML('beforeend', `<p class="bt-theme-alerte">${erreur}</p>`);
+      const go = document.getElementById('cle-go');
+      if (go) go.onclick = async () => {
+        go.disabled = true;
+        const cle2 = hex(32);
+        const { error } = await SB.rpc('bn_set_token', { p_token: cle2 });
+        if (error) return afficher(etat, null, 'Clé non enregistrée : ' + error.message);
+        afficher('montree', cle2);
+      };
+    }
+    SESSION.then(async () => {
+      const { data, error } = await SB.rpc('bn_has_token');
+      if (!error) afficher(data ? 'ok' : 'aucune');
+    }).catch(() => {});
+  })();
+</script>
 
 <div class="bt-wrap">
 
