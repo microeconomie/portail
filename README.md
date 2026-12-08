@@ -9,3 +9,10 @@ Page d'accueil de mes apps : https://microeconomie.github.io/portail/
   Badges : `GitHub` (servie par GitHub Pages), `Supabase` (connexion et données dans aimeri-unique).
 - Le dépôt est public (GitHub Pages gratuit) : il ne contient que du code, aucune donnée. Les données
   restent dans Supabase, protégées par RLS.
+
+## Talks (`talks/`)
+
+Le baromètre de best-notif, réservé au compte du portail. Les veilles du dépôt best-notif (privé)
+envoient la base dans Supabase (`bn_base`, via `bn_push` et le secret `BN_TOKEN`) et y lisent les
+thématiques posées à la main depuis cette page (`bn_themes`). Schéma : `sql/001_portail.sql` du dépôt
+best-notif.
