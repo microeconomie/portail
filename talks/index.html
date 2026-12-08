@@ -501,7 +501,7 @@
       <p><b>Un choix de thématique est enregistré aussitôt dans le portail.</b> Il compte tout
       de suite dans cette page, filtres et statistiques compris, et les veilles le reprennent dans
       la base à leur prochain passage (il devient alors <code>data/themes.json</code>). Une barre
-      sous les filtres compte les choix pas encore repris par une veille. Pour annuler un choix,
+      sous les filtres n'apparaît qu'en cas d'échec d'enregistrement. Pour annuler un choix,
       remettez dans le menu la thématique du classement par mots-clés.</p>
       <p><b>Les dates de mise en ligne des trois autres organisateurs</b> sont des dates de
       première détection par la veille, donc postérieures à la publication réelle, parfois de
@@ -665,6 +665,7 @@
       onData(fn) { apresDonnees.push(fn); if (etat.status === 'ok') fn(); },
 
       tout() { Object.keys(rendus).forEach((n) => api.draw(n)); },
+      toutSauf(nom) { Object.keys(rendus).filter((n) => n !== nom).forEach((n) => api.draw(n)); },
 
       async charger(url) {
         try {
@@ -1172,15 +1173,12 @@
   });
 
   dash.draw('f_choisis', (el) => {
-    // choix pas encore repris par une veille : la base dit autre chose que le choix
-    const lignes = BT.lignes();
-    const n = lignes.filter((t) => themesChoisis[t.id] && t.theme_base !== themesChoisis[t.id]).length;
-    el.hidden = !n && !themesErreur;
+    // un choix enregistré ne s'annonce pas : la barre ne sert qu'à signaler un échec d'enregistrement
+    el.hidden = !themesErreur;
     if (el.hidden) return;
     const phrase = document.createElement('span');
-    if (themesErreur) { phrase.className = 'bt-theme-alerte'; phrase.textContent = themesErreur; }
-    else phrase.textContent = `${n} thématique${n > 1 ? 's' : ''} posée${n > 1 ? 's' : ''} à la main, `
-      + 'enregistrée' + (n > 1 ? 's' : '') + ` dans le portail : la base ${n > 1 ? 'les' : 'la'} reprendra au prochain passage des veilles.`;
+    phrase.className = 'bt-theme-alerte';
+    phrase.textContent = themesErreur;
     el.replaceChildren(phrase);
   });
 
@@ -1221,14 +1219,16 @@
       choix.setAttribute('aria-label', `Thématique de « ${t.titre} »`);
       choix.replaceChildren(...themesOptions(BT.lignes()).map((nom) => new Option(nom, nom)));
       choix.value = t.theme;
-      if (themesChoisis[t.id]) choix.classList.add('bt-theme-choisi');
       choix.title = themesChoisis[t.id]
         ? `Posée à la main. Le classement disait « ${t.theme_calcule} ».`
         : 'Thématique trouvée par mots-clés. Changez-la si elle se trompe.';
       choix.onchange = () => {
         themesPoser(t.id, choix.value === t.theme_calcule ? null : choix.value);
         t.theme = choix.value;
-        dash.tout();
+        // statistiques et filtres suivent ; le tableau n'est redessiné que si un filtre de
+        // thématique est actif (la ligne peut alors sortir de la liste)
+        if (document.querySelector('select[data-draw="f_theme"]')?.value) dash.tout();
+        else dash.toutSauf('tableau');
       };
       cel(choix, 'bt-cel-theme');
       cel(t.intervenant_affiche || '—');
