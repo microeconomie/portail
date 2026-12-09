@@ -63,3 +63,47 @@ button,input{font:inherit;color:inherit}
 .login button:disabled{opacity:.6;cursor:default}
 .err{margin:0;color:var(--danger);font-size:14px}
 @media (prefers-reduced-motion:reduce){.tile{transition:none}}
+
+/* roue crantée (admin) en haut à droite de chaque tuile */
+.tw{position:relative;min-width:0;display:grid}
+.gear{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.gear .ms{font-size:21px}
+.gear:hover{background:var(--bg);border-color:var(--line);color:var(--ink)}
+
+/* invitation : choix créer / se connecter */
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{border:0;border-radius:9px;padding:9px 6px;background:transparent;color:var(--muted);font-weight:600;font-size:14px;cursor:pointer}
+.seg button[aria-selected="true"]{background:var(--brand);color:var(--brand-ink)}
+.login small{font-weight:400;font-size:12px}
+.login button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+
+/* fenêtre de gestion des accès */
+.dlg{width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 40px);border:1px solid var(--line);border-radius:18px;padding:0;background:var(--surface);color:var(--ink);box-shadow:0 24px 60px rgba(0,0,0,.25)}
+.dlg::backdrop{background:rgba(10,16,24,.45);backdrop-filter:blur(3px)}
+.dlg-load{padding:28px;text-align:center;color:var(--muted)}
+.dlg-head{display:flex;align-items:center;gap:12px;padding:16px 16px 12px;border-bottom:1px solid var(--line)}
+.dlg-head .ic{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;flex:0 0 auto;background:color-mix(in srgb,var(--c) 14%,var(--surface));color:var(--c)}
+.dlg-head h2{margin:0;font-family:var(--font-display);font-size:19px;font-weight:600}
+.dlg-head p{margin:1px 0 0;font-size:13px;color:var(--muted)}
+.dlg-head .x{margin-left:auto;width:34px;height:34px;border-radius:10px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.dlg-head .x:hover{background:var(--bg);color:var(--ink)}
+.dlg section{padding:14px 16px}
+.dlg section+section{border-top:1px solid var(--line)}
+.dlg h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;display:flex;align-items:center;gap:6px}
+.dlg .count{font-size:11px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:0 7px;letter-spacing:0}
+.dlg .err{padding:10px 16px 0}
+.people{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.people li{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:var(--bg)}
+.people li.empty{color:var(--muted);font-size:14px;justify-content:center}
+.pm{min-width:0;flex:1;display:grid}
+.pm b{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm small{font-size:12px;color:var(--muted)}
+.tag{font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.rm{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink)}
+.rm:hover,.rm.armed{border-color:var(--danger);color:var(--danger)}
+.add{margin-top:10px;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:11px;padding:12px;background:var(--brand);color:var(--brand-ink);font-weight:600;cursor:pointer}
+.add .ms{font-size:20px}
+.add:disabled{opacity:.6;cursor:default}
+.hint{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+.okmsg{margin:10px 0 0;font-size:13.5px;color:var(--ok);font-weight:500}
+.linkbox input{margin-top:8px;width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;font-size:13px}
