@@ -9,14 +9,16 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
 <script src="assets/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="../apps.js?v=2"></script>
+<script src="../apps.js?v=3"></script>
 <script>
   // ---- connexion du portail ----
   // Les données ne sont plus servies à côté de la page : elles vivent dans Supabase (projet
   // aimeri-unique), réservées au compte du portail. Sans session, retour à la page de connexion.
   const SB = supabase.createClient(PORTAIL_SUPABASE.url, PORTAIL_SUPABASE.anonKey);
-  const SESSION = SB.auth.getSession().then(({ data }) => {
+  const SESSION = SB.auth.getSession().then(async ({ data }) => {
     if (!data.session) { location.replace('/portail/'); throw new Error('non connecté'); }
+    const { data: ok } = await SB.rpc('has_app_access', { p_app: 'talks' });
+    if (ok !== true) { location.replace('/portail/'); throw new Error('accès non autorisé'); }
     return data.session;
   });
 </script>

@@ -27,14 +27,24 @@ function renderLogin(err){
   });
 }
 
-function renderHome(user){
+// Apps autorisées pour ce compte (table app_access, lisible seulement pour soi).
+// En cas d'erreur, on n'affiche que les apps ouvertes à tous.
+async function allowedApps(){
+  const{data,error}=await sb.from('app_access').select('app');
+  const ok=new Set(error?[]:(data||[]).map(r=>r.app));
+  return APPS.filter(a=>a.open||ok.has(a.id));
+}
+
+async function renderHome(user){
+  const apps=await allowedApps();
+  if(shown!=='home:'+user.id)return;
   const tile=a=>`<a class="tile" href="${esc(a.url)}" style="--c:${esc(a.color)}">
     <span class="ic"><span class="ms" aria-hidden="true">${esc(a.icon)}</span></span>
     <div><h2>${esc(a.name)}</h2><p>${esc(a.desc)}</p></div>
     <div class="foot"><span class="path">microeconomie.github.io${esc(a.url)}</span>
       <span class="badges">${a.github?'<span class="badge" title="Hébergée sur GitHub Pages">GitHub</span>':''}${a.supabase?'<span class="badge" title="Connexion et données dans Supabase (aimeri-unique)">Supabase</span>':''}</span></div></a>`;
   $app.innerHTML=`<header class="top">${mark}<div class="who"><span>${esc(user.email||'')}</span><button class="out" id="out">Se déconnecter</button></div></header>
-   <div class="grid">${APPS.map(tile).join('')}</div>
+   <div class="grid">${apps.map(tile).join('')}</div>
    <p class="note">Une seule connexion vaut pour toutes les apps Supabase. Se déconnecter ici déconnecte aussi ces apps.</p>`;
   document.getElementById('out').addEventListener('click',async()=>{await sb.auth.signOut();});
 }

@@ -1,9 +1,11 @@
 /* Liste des apps du portail : toutes mes apps actives sous login.
    Une page publique (sans login) n'y figure pas. github : code et page servis par GitHub Pages ;
-   supabase : connexion et données dans le projet aimeri-unique (même compte pour toutes). */
+   supabase : connexion et données dans le projet aimeri-unique (même compte pour toutes).
+   open : visible par tout compte connecté. Les autres apps ne s'affichent qu'aux comptes listés
+   dans la table Supabase public.app_access (verrou réel côté base, pas seulement l'affichage). */
 window.PORTAIL_APPS=[
   {id:'sport-track',name:'Sport Track',desc:'Mes séances de sport, semaine par semaine',url:'/sport-track/',icon:'fitness_center',color:'#2F6FD6',github:true,supabase:true},
-  {id:'aimeri-todo',name:'Aimeri Todo',desc:'Mes tâches en post-it',url:'/aimeri-todo/',icon:'sticky_note_2',color:'#D9822B',github:true,supabase:true},
+  {id:'aimeri-todo',name:'Aimeri Todo',desc:'Mes tâches en post-it',url:'/aimeri-todo/',icon:'sticky_note_2',color:'#D9822B',github:true,supabase:true,open:true},
   {id:'ideel-like',name:'Ideel like',desc:'Abonnements et budgets',url:'/ideel-like/',icon:'account_balance_wallet',color:'#1F8F6A',github:true,supabase:true},
   {id:'talks',name:'Talks',desc:'Baromètre des talks parisiens',url:'/portail/talks/',icon:'mic',color:'#C2416B',github:true,supabase:true},
   {id:'guide-sales',name:'Guide sales closed won',desc:'Guide protégé par son propre mot de passe',url:'/guide-sales-closed-won/',icon:'menu_book',color:'#7A5AC8',github:true,supabase:false}
