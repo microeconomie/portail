@@ -136,3 +136,5 @@ button,input{font:inherit;color:inherit}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:540px){.addrow{flex-direction:column}.addrow .add,.addrow .rm{width:100%;padding:11px}}
 @media (max-width:540px){.people li>.acts{flex-basis:100%;justify-content:flex-end}.people li>.acts .rm{flex:1}}
+.confirm .lastnote{color:var(--danger)}
+.confirm .lastnote[hidden]{display:none}

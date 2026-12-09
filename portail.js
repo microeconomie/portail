@@ -158,6 +158,7 @@ async function openAccess(app,me,flash){
         <button class="rm danger" data-ask="${esc(x.user_id)}">Retirer</button></div>`}
       ${self?'':`<div class="confirm" hidden>
         <p>Retirer <b>${esc(x.email)}</b> supprime définitivement ${x.items>0?`ses <b>${esc(plural(x.items,app.id))}</b> ${esc((UNITS[app.id]||[])[2]||'')}`:'ses données'} dans ${esc(app.name)}. Pour seulement couper l'accès, utilise « Suspendre ».</p>
+        <p class="lastnote" hidden>C'est sa dernière app : <b>son compte sera supprimé</b> (identifiant et mot de passe compris).</p>
         <div class="acts"><button class="rm" data-no>Annuler</button><button class="rm danger solid" data-rm="${esc(x.user_id)}" data-email="${esc(x.email)}">Supprimer définitivement</button></div>
       </div>`}
     </li>`};
@@ -203,16 +204,23 @@ async function openAccess(app,me,flash){
     reopen(error?ko(error):ok(on?`${esc(em)} est suspendu : accès coupé, données conservées.`:`${esc(em)} a de nouveau accès à ${esc(app.name)}.`));
   }));
   // retirer : confirmation puis suppression des fichiers, des données et de l'accès
-  dlg.querySelectorAll('[data-ask]').forEach(b=>b.addEventListener('click',()=>{
-    const li=b.closest('li');li.querySelector('.confirm').hidden=false;li.querySelector('.acts').hidden=true;
+  dlg.querySelectorAll('[data-ask]').forEach(b=>b.addEventListener('click',async()=>{
+    const li=b.closest('li'),conf=li.querySelector('.confirm');
+    b.disabled=true;
+    const{data}=await sb.rpc('admin_user_apps',{p_user:b.dataset.ask});
+    const last=Array.isArray(data)&&data.length===1&&data[0]===app.id;
+    conf.querySelector('.lastnote').hidden=!last;
+    conf.querySelector('[data-rm]').dataset.last=last?'1':'0';
+    b.disabled=false;conf.hidden=false;li.querySelector('.acts').hidden=true;
   }));
   dlg.querySelectorAll('[data-no]').forEach(b=>b.addEventListener('click',()=>{
     const li=b.closest('li');li.querySelector('.confirm').hidden=true;li.querySelector('.acts').hidden=false;
   }));
   dlg.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',async()=>{
     b.disabled=true;b.textContent='Suppression…';
-    const uid=b.dataset.rm;
-    const f=await sb.rpc('admin_user_files',{p_app:app.id,p_user:uid});
+    const uid=b.dataset.rm,last=b.dataset.last==='1';
+    // dernière app : tous les fichiers du compte partent avec lui ; sinon seulement ceux de cette app
+    const f=last?await sb.rpc('admin_account_files',{p_user:uid}):await sb.rpc('admin_user_files',{p_app:app.id,p_user:uid});
     if(f.error)return reopen(ko(f.error));
     const byBucket={};(f.data||[]).forEach(x=>(byBucket[x.bucket]=byBucket[x.bucket]||[]).push(x.name));
     for(const[bk,names]of Object.entries(byBucket)){
@@ -222,7 +230,7 @@ async function openAccess(app,me,flash){
       }
     }
     const{error}=await sb.rpc('admin_remove_user',{p_app:app.id,p_user:uid});
-    reopen(error?ko(error):ok(`${esc(b.dataset.email)} a été retiré de ${esc(app.name)} et ses données ont été supprimées.`));
+    reopen(error?ko(error):ok(last?`${esc(b.dataset.email)} a été retiré de ${esc(app.name)} et son compte a été supprimé (c'était sa dernière app).`:`${esc(b.dataset.email)} a été retiré de ${esc(app.name)} et ses données ont été supprimées.`));
   }));
   // invitation nominative
   dlg.querySelector('#invForm').addEventListener('submit',async e=>{e.preventDefault();
