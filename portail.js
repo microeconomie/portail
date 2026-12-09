@@ -136,57 +136,124 @@ async function renderHome(user){
 }
 
 /* ---------- roue crantée : gestion des accès (admin) ---------- */
+// Ce que contient chaque app pour une personne (texte de confirmation de « Retirer »)
+const UNITS={'aimeri-todo':['tâche','tâches','et ses pièces jointes'],'sport-track':['séance','séances','et tous ses réglages'],'ideel-like':['élément','éléments','(abonnements et budgets) et ses images'],'talks':['thème','thèmes','et sa base Talks']};
+const plural=(n,a)=>{const u=UNITS[a]||['élément','éléments',''];return `${n} ${n>1?u[1]:u[0]}`};
+
 async function openAccess(app,me,flash){
   const dlg=document.getElementById('dlg');
   if(!dlg.open){dlg.innerHTML=`<p class="dlg-load">Chargement…</p>`;dlg.showModal();}
-  const[u,i]=await Promise.all([sb.rpc('admin_app_users',{p_app:app.id}),sb.rpc('admin_app_invites',{p_app:app.id})]);
-  const err=u.error||i.error;
-  const users=u.data||[],invites=i.data||[];
+  const[u,i,c]=await Promise.all([sb.rpc('admin_list_users',{p_app:app.id}),sb.rpc('admin_list_invites',{p_app:app.id}),sb.rpc('admin_candidates',{p_app:app.id})]);
+  const err=u.error||i.error||c.error;
+  const users=u.data||[],invites=i.data||[],cands=c.data||[];
+  const active=users.filter(x=>!x.suspended_at).length;
+  const row=x=>{
+    const self=x.user_id===me.id,susp=!!x.suspended_at;
+    return `<li class="${susp?'susp':''}" data-row="${esc(x.user_id)}">
+      <div class="pm"><b>${esc(x.email)}</b>
+        <small>Connexion : ${esc(fmtDate(x.last_sign_in_at))} · Activité : ${esc(fmtDate(x.last_activity_at))}</small>
+        ${susp?`<small class="susp-tag">Suspendu depuis le ${esc(fmtDate(x.suspended_at))} · données conservées</small>`:''}</div>
+      ${self?'<span class="tag">toi</span>':`<div class="acts">
+        <button class="rm" data-susp="${esc(x.user_id)}" data-on="${susp?'0':'1'}">${susp?'Réactiver':'Suspendre'}</button>
+        <button class="rm danger" data-ask="${esc(x.user_id)}">Retirer</button></div>`}
+      ${self?'':`<div class="confirm" hidden>
+        <p>Retirer <b>${esc(x.email)}</b> supprime définitivement ${x.items>0?`ses <b>${esc(plural(x.items,app.id))}</b> ${esc((UNITS[app.id]||[])[2]||'')}`:'ses données'} dans ${esc(app.name)}. Pour seulement couper l'accès, utilise « Suspendre ».</p>
+        <div class="acts"><button class="rm" data-no>Annuler</button><button class="rm danger solid" data-rm="${esc(x.user_id)}" data-email="${esc(x.email)}">Supprimer définitivement</button></div>
+      </div>`}
+    </li>`};
   dlg.innerHTML=`<header class="dlg-head" style="--c:${esc(app.color)}">
       <span class="ic"><span class="ms" aria-hidden="true">${esc(app.icon)}</span></span>
       <div><h2 id="dlgTitle">${esc(app.name)}</h2><p>Qui a accès à cette app</p></div>
       <button class="x" data-close aria-label="Fermer"><span class="ms" aria-hidden="true">close</span></button>
     </header>
     ${err?`<p class="err" role="alert">${esc(errText(err))}</p>`:''}
+    ${flash?`<div class="flash">${flash}</div>`:''}
     <section>
-      <h3>Utilisateurs <span class="count">${users.length}</span></h3>
-      <ul class="people">${users.map(x=>`<li>
-        <div class="pm"><b>${esc(x.email)}</b><small>Dernière connexion : ${esc(fmtDate(x.last_sign_in_at))}</small></div>
-        ${x.user_id===me.id?'<span class="tag">toi</span>':`<button class="rm" data-rm="${esc(x.user_id)}" data-email="${esc(x.email)}">Retirer</button>`}
-      </li>`).join('')||'<li class="empty">Personne pour l\'instant.</li>'}</ul>
+      <h3>Utilisateurs <span class="count">${active}${users.length>active?` + ${users.length-active} suspendu${users.length-active>1?'s':''}`:''}</span></h3>
+      <ul class="people">${users.map(row).join('')||'<li class="empty">Personne pour l\'instant.</li>'}</ul>
+      <p class="hint">« Connexion » : dernière saisie du mot de passe. « Activité » : dernière utilisation réelle d'une app.</p>
     </section>
     <section>
-      <h3>Invitations en attente <span class="count">${invites.length}</span></h3>
-      ${invites.length?`<ul class="people">${invites.map(x=>`<li>
-        <div class="pm"><b>Lien créé le ${esc(fmtDate(x.created_at))}</b><small>Valable jusqu'au ${esc(fmtDate(x.expires_at))}</small></div>
+      <h3>Ajouter quelqu'un</h3>
+      <form class="addrow" id="invForm" novalidate>
+        <label class="sr" for="invLabel">Pour qui ?</label>
+        <input id="invLabel" placeholder="Pour qui ? (prénom ou email)" autocomplete="off" maxlength="80" required>
+        <button class="add" id="addInv" type="submit"><span class="ms" aria-hidden="true">link</span>Copier un lien d'invitation</button>
+      </form>
+      <p class="hint">Le lien sert à une seule personne, 14 jours. Elle crée son identifiant et n'accède qu'à ${esc(app.name)}.</p>
+      ${cands.length?`<form class="addrow" id="grantForm">
+        <label class="sr" for="grantSel">Compte existant</label>
+        <select id="grantSel"><option value="">Ou ajouter un compte existant…</option>${cands.map(x=>`<option value="${esc(x.user_id)}">${esc(x.email)}</option>`).join('')}</select>
+        <button class="rm" id="grantBtn" type="submit" disabled>Ajouter</button>
+      </form>`:''}
+      ${invites.length?`<h3 class="sub">Invitations en attente <span class="count">${invites.length}</span></h3>
+      <ul class="people">${invites.map(x=>`<li>
+        <div class="pm"><b>${x.label?'Pour '+esc(x.label):'Sans nom'}</b><small>Créé le ${esc(fmtDate(x.created_at))} · valable jusqu'au ${esc(fmtDate(x.expires_at))}</small></div>
         <button class="rm" data-cancel="${esc(x.id)}">Annuler</button></li>`).join('')}</ul>`:''}
-      <button class="add" id="addInv"><span class="ms" aria-hidden="true">link</span>Ajouter : copier un lien d'invitation</button>
-      <p class="hint">Chaque lien sert à une seule personne et reste valable 14 jours. Elle crée son identifiant et n'accède qu'à ${esc(app.name)}.</p>
-      ${flash||''}
     </section>`;
+  const reopen=msg=>openAccess(app,me,msg);
+  const ok=t=>`<p class="okmsg">${t}</p>`,ko=e=>`<p class="err" role="alert">${esc(errText(e))}</p>`;
   dlg.querySelector('[data-close]').addEventListener('click',()=>dlg.close());
-  dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();},{once:true});
+  dlg.onclick=e=>{if(e.target===dlg)dlg.close();};
+  // suspendre / réactiver
+  dlg.querySelectorAll('[data-susp]').forEach(b=>b.addEventListener('click',async()=>{
+    b.disabled=true;const on=b.dataset.on==='1';
+    const{error}=await sb.rpc('admin_set_suspended',{p_app:app.id,p_user:b.dataset.susp,p_suspended:on});
+    const em=users.find(x=>x.user_id===b.dataset.susp)?.email||'';
+    reopen(error?ko(error):ok(on?`${esc(em)} est suspendu : accès coupé, données conservées.`:`${esc(em)} a de nouveau accès à ${esc(app.name)}.`));
+  }));
+  // retirer : confirmation puis suppression des fichiers, des données et de l'accès
+  dlg.querySelectorAll('[data-ask]').forEach(b=>b.addEventListener('click',()=>{
+    const li=b.closest('li');li.querySelector('.confirm').hidden=false;li.querySelector('.acts').hidden=true;
+  }));
+  dlg.querySelectorAll('[data-no]').forEach(b=>b.addEventListener('click',()=>{
+    const li=b.closest('li');li.querySelector('.confirm').hidden=true;li.querySelector('.acts').hidden=false;
+  }));
   dlg.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',async()=>{
-    if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Confirmer ?';b.classList.add('armed');return;}
-    b.disabled=true;
-    const{error}=await sb.rpc('admin_revoke_access',{p_app:app.id,p_user:b.dataset.rm});
-    openAccess(app,me,error?`<p class="err" role="alert">${esc(errText(error))}</p>`:`<p class="okmsg">${esc(b.dataset.email)} n'a plus accès à ${esc(app.name)}.</p>`);
+    b.disabled=true;b.textContent='Suppression…';
+    const uid=b.dataset.rm;
+    const f=await sb.rpc('admin_user_files',{p_app:app.id,p_user:uid});
+    if(f.error)return reopen(ko(f.error));
+    const byBucket={};(f.data||[]).forEach(x=>(byBucket[x.bucket]=byBucket[x.bucket]||[]).push(x.name));
+    for(const[bk,names]of Object.entries(byBucket)){
+      for(let k=0;k<names.length;k+=100){
+        const{error}=await sb.storage.from(bk).remove(names.slice(k,k+100));
+        if(error)return reopen(ko(error));
+      }
+    }
+    const{error}=await sb.rpc('admin_remove_user',{p_app:app.id,p_user:uid});
+    reopen(error?ko(error):ok(`${esc(b.dataset.email)} a été retiré de ${esc(app.name)} et ses données ont été supprimées.`));
   }));
-  dlg.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',async()=>{
-    b.disabled=true;
-    const{error}=await sb.rpc('admin_cancel_invite',{p_id:b.dataset.cancel});
-    openAccess(app,me,error?`<p class="err" role="alert">${esc(errText(error))}</p>`:'<p class="okmsg">Invitation annulée : ce lien ne fonctionne plus.</p>');
-  }));
-  dlg.querySelector('#addInv').addEventListener('click',async e=>{
-    e.currentTarget.disabled=true;
-    const{data,error}=await sb.rpc('admin_create_invite',{p_app:app.id});
-    if(error)return openAccess(app,me,`<p class="err" role="alert">${esc(errText(error))}</p>`);
+  // invitation nominative
+  dlg.querySelector('#invForm').addEventListener('submit',async e=>{e.preventDefault();
+    const input=dlg.querySelector('#invLabel'),label=input.value.trim();
+    if(!label){input.focus();input.classList.add('need');return;}
+    dlg.querySelector('#addInv').disabled=true;
+    const{data,error}=await sb.rpc('admin_create_invite',{p_app:app.id,p_label:label});
+    if(error)return reopen(ko(error));
     const link=`${location.origin}/portail/?invite=${data}`;
     let copied=false;
     try{await navigator.clipboard.writeText(link);copied=true;}catch(_){}
-    openAccess(app,me,`<div class="linkbox"><p class="okmsg">${copied?'Lien copié dans le presse-papiers.':'Copie automatique impossible : sélectionne le lien ci-dessous.'} Envoie-le à la personne.</p>
+    reopen(`<div class="linkbox">${ok(`Lien pour ${esc(label)} ${copied?'copié dans le presse-papiers':'créé : sélectionne-le ci-dessous pour le copier'}. Envoie-le à cette personne.`)}
       <input readonly value="${esc(link)}" onclick="this.select()" aria-label="Lien d'invitation"></div>`);
   });
+  // ajout direct d'un compte existant
+  const gs=dlg.querySelector('#grantSel'),gb=dlg.querySelector('#grantBtn');
+  if(gs){
+    gs.addEventListener('change',()=>{gb.disabled=!gs.value;});
+    dlg.querySelector('#grantForm').addEventListener('submit',async e=>{e.preventDefault();
+      if(!gs.value)return;gb.disabled=true;
+      const em=gs.options[gs.selectedIndex].text;
+      const{error}=await sb.rpc('admin_grant_access',{p_app:app.id,p_user:gs.value});
+      reopen(error?ko(error):ok(`${esc(em)} a maintenant accès à ${esc(app.name)}. Envoie-lui l'adresse de l'app.`));
+    });
+  }
+  // annuler une invitation
+  dlg.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',async()=>{
+    b.disabled=true;
+    const{error}=await sb.rpc('admin_cancel_invite',{p_id:b.dataset.cancel});
+    reopen(error?ko(error):ok('Invitation annulée : ce lien ne fonctionne plus.'));
+  }));
 }
 
 /* ---------- aiguillage ---------- */

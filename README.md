@@ -14,6 +14,10 @@ Page d'accueil de mes apps : https://microeconomie.github.io/portail/
   « Ajouter » qui copie un lien `…/portail/?invite=<jeton>`. Le lien sert à une seule personne, 14 jours :
   elle crée son compte (ou se connecte) et n'obtient que l'accès à cette app. Fonctions SQL : `admin_*`,
   `invite_app`, `redeem_invite` (table `app_invites`, seule l'empreinte du jeton est stockée).
+- Dans la roue crantée : dernière connexion (mot de passe saisi) et dernière activité (sessions Supabase),
+  « Suspendre » (accès coupé, données gardées : colonne `suspended_at`), « Retirer » (fichiers, données
+  de l'app et accès supprimés : `admin_user_files` puis `admin_remove_user`), ajout direct d'un compte
+  existant (`admin_candidates`, `admin_grant_access`) et invitations nominatives (`label`).
 - Le dépôt est public (GitHub Pages gratuit) : il ne contient que du code, aucune donnée. Les données
   restent dans Supabase, protégées par RLS.
 
