@@ -206,6 +206,7 @@
   .bt-pill.oui { color: var(--color-bad); border-color: color-mix(in srgb, var(--color-bad) 40%, transparent); }
   .bt-pill.non { color: var(--color-ok); border-color: color-mix(in srgb, var(--color-ok) 40%, transparent); }
   .bt-pill.passe { color: var(--color-text-secondary); }
+  .bt-pill.annule { color: var(--color-text-secondary); border-style: dashed; text-decoration: line-through; }
   .bt-titre a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--color-border-line); }
   .bt-titre a:hover { border-bottom-color: currentColor; }
 
@@ -342,6 +343,7 @@
         <option value="disponible">Places disponibles</option>
         <option value="jamais complet">Jamais complet</option>
         <option value="indéterminé">Statut indéterminé</option>
+        <option value="annulé">Annulé</option>
       </select>
       <input type="search" id="f-q" placeholder="Chercher un titre, un intervenant…" aria-label="Recherche">
       <span class="bt-compte" data-draw="f_compte">—</span>
@@ -455,6 +457,18 @@
       qu'ils avaient encore des places à 10 h 26 et 16 h 44 : leurs délais de 12,1 et 11,1 jours
       ne comptent plus. Un troisième, complet à 21 h 59 le soir de sa soirée, échappe au critère
       faute d'un passage après 8 h ce jour-là.</p>
+      <p><b>Une annulation se lit, elle ne se déduit pas d'une disparition.</b> Une soirée qui
+      quitte le catalogue de son organisateur peut avoir été annulée, ou bien la veille peut
+      avoir cessé de savoir la lire : les deux se ressemblent exactement. Le statut « annulé »
+      demande donc une source qui l'affirme, en l'occurrence le champ d'annulation que publie la
+      billetterie. « Gainsbourg : génie ou imposteur&nbsp;? », disparu du site du Briefing le
+      jour de sa soirée, y était annoncé annulé tout en gardant un statut de ventes ordinaire :
+      le mot ne se cherche pas dans la page, où il se promène dans les libellés de l'interface,
+      il se lit dans le champ. Sans ce statut, un organisateur qui prendrait l'habitude
+      d'annuler ses soirées mal vendues les verrait toutes rangées en indéterminé, et la
+      régularité de la chose resterait invisible. Une soirée annulée après avoir fait le plein
+      garde son délai mesuré&nbsp;; une soirée annulée sans l'avoir jamais fait n'entre dans
+      aucune part de complets, puisqu'elle n'a pas eu lieu.</p>
       <p><b>À partir de quand chaque veille fait foi.</b> Les quatre n'ont ni démarré ensemble ni
       avec les mêmes moyens. Les Causeries font foi depuis le 19 octobre : leur base publie un
       nombre de places restantes, qui tranche dans les deux sens. Apéro Talk depuis le 16
@@ -1251,6 +1265,7 @@
         'jamais complet': ['Jamais complet', 'passe'],
         'disponible': ['Dispo', 'non'],
         'indéterminé': ['Indéterminé', 'passe'],
+        'annulé': ['Annulé', 'annule'],
       };
       const [libelle, classe] = STATUTS[t.statut] || [t.statut || '—', 'passe'];
       p.className = `bt-pill ${classe}`;
