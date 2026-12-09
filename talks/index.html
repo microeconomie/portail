@@ -19,6 +19,12 @@
     if (!data.session) { location.replace('/portail/'); throw new Error('non connecté'); }
     const { data: ok } = await SB.rpc('has_app_access', { p_app: 'talks' });
     if (ok !== true) { location.replace('/portail/'); throw new Error('accès non autorisé'); }
+    // lien « ← Portail » seulement pour l'admin ou un compte qui a accès à au moins 2 apps
+    SB.from('app_access').select('app').then(({ data: rows }) => {
+      const apps = (rows || []).map(r => r.app);
+      const show = apps.includes('admin') || apps.filter(a => a !== 'admin').length >= 2;
+      const a = document.getElementById('retourPortail'); if (a && show) a.hidden = false;
+    });
     return data.session;
   });
 </script>
@@ -220,6 +226,7 @@
   details.bt-methode div { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.6; max-width: 72ch; padding-top: var(--cds-pad-sm); display: flex; flex-direction: column; gap: 8px; }
   .site-retour { display: inline-block; margin-bottom: 6px; color: var(--color-fg-muted, inherit); text-decoration: none; font-size: 0.875rem; opacity: .75; }
   .site-retour:hover { opacity: 1; text-decoration: underline; }
+  .site-retour[hidden] { display: none; }
   .bt-theme-alerte { color: #c2362b; }
   .cle { margin: 10px 0 18px; padding: 12px 14px; border: 1px solid var(--color-border-line, #ddd); border-radius: 10px; font-size: 0.9375rem; }
   .cle p, .cle ol { margin: 6px 0; }
@@ -230,7 +237,7 @@
 </head>
 <body>
 <div class="site">
-  <a class="site-retour" href="/portail/">← Portail</a>
+  <a class="site-retour" id="retourPortail" href="/portail/" hidden>← Portail</a>
   <h1 class="site-titre">Baromètre des talks parisiens</h1>
   <p class="site-sous">
     Apéro Talk, Le Briefing, Amio et Causeries de Comptoir, suivis en continu depuis le
