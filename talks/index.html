@@ -230,7 +230,6 @@
   .bt-theme-alerte { color: #c2362b; }
   .cle { margin: 10px 0 18px; padding: 12px 14px; border: 1px solid var(--color-border-line, #ddd); border-radius: 10px; font-size: 0.9375rem; }
   .cle p, .cle ol { margin: 6px 0; }
-  .cle summary { cursor: pointer; color: var(--color-fg-muted, inherit); }
   .cle-ligne { display: flex; gap: 8px; margin: 8px 0; }
   .cle-ligne input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 0.8125rem; padding: 6px 8px; }
 </style>
@@ -250,6 +249,13 @@
   // Les veilles envoient la base ici avec une clé (secret GitHub BN_TOKEN du dépôt best-notif).
   // Elle est générée dans ce navigateur, montrée une seule fois, et seule son empreinte est
   // enregistrée dans Supabase (bn_set_token). En générer une nouvelle invalide l'ancienne.
+  //
+  // Ce bloc est une installation, pas un réglage : une fois la clé collée dans GitHub, il n'y a
+  // plus rien à en faire. Il ne s'affiche donc que s'il reste quelque chose à faire, c'est-à-dire
+  // pour l'admin et tant qu'aucune clé n'est enregistrée. Un bouton « nouvelle clé » posé en haut
+  // d'une page qu'on lit tous les jours n'a aucun usage courant et coûte un envoi de base au
+  // premier clic de travers. Pour en changer vraiment (clé perdue ou éventée), une ligne dans
+  // l'éditeur SQL de Supabase suffit : voir CLAUDE.md du dépôt best-notif.
   (function () {
     const el = document.getElementById('cle-veilles');
     const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -259,10 +265,6 @@
         el.innerHTML = `<b>Les veilles n'ont pas encore de clé pour envoyer la base ici.</b>
           <p>Génère-la, puis colle-la dans GitHub. Elle ne sera montrée qu'une fois.</p>
           <button type="button" class="bt-bouton" id="cle-go">Générer la clé des veilles</button>`;
-      } else if (etat === 'ok') {
-        el.innerHTML = `<details><summary>Clé des veilles : enregistrée</summary>
-          <p>Une nouvelle clé remplace l'ancienne : il faudra aussi la recoller dans GitHub, sinon les veilles ne pourront plus envoyer la base.</p>
-          <button type="button" class="bt-bouton" id="cle-go">Générer une nouvelle clé</button></details>`;
       } else if (etat === 'montree') {
         el.innerHTML = `<b>Clé des veilles enregistrée. Copie-la maintenant, elle ne sera plus affichée.</b>
           <div class="cle-ligne"><input id="cle-val" readonly value="${cle}" aria-label="Clé des veilles"><button type="button" class="bt-bouton" id="cle-copier">Copier</button></div>
@@ -286,8 +288,11 @@
       };
     }
     SESSION.then(async () => {
-      const { data, error } = await SB.rpc('bn_has_token');
-      if (!error) afficher(data ? 'ok' : 'aucune');
+      const [{ data: admin }, { data: deja, error }] = await Promise.all([
+        SB.rpc('has_app_access', { p_app: 'admin' }),
+        SB.rpc('bn_has_token'),
+      ]);
+      if (admin === true && !error && !deja) afficher('aucune');
     }).catch(() => {});
   })();
 </script>
