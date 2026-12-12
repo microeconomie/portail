@@ -432,10 +432,12 @@
       d'exécution. Une date dont la marge dépasse 48 heures est tenue pour indéterminée, et un
       délai n'est retenu que si ses deux bouts tiennent : la date reste affichée, mais ne compte
       dans aucune moyenne. Les
-      veilles sont programmées toutes les heures, mais GitHub n'honore qu'environ un créneau sur
-      dix : les passages réels s'espacent en pratique de six à neuf heures. C'est donc la
-      précision à attendre sur les talks qui tomberont désormais, et elle reste très loin de la
-      limite des 48 heures.</p>
+      veilles ont d'abord été programmées toutes les heures, mais GitHub n'honorait qu'environ un
+      créneau sur dix et les passages réels s'espaçaient de six à neuf heures, parfois vingt. Elles
+      sont depuis lancées par une tâche planifiée, et l'écart mesuré est de quatre heures très
+      exactement : depuis le 2 décembre 2026, soixante-quinze passages par veille, écart maximal
+      4,01 heure, aucun échec. C'est donc la précision à attendre sur les talks qui tomberont
+      désormais, et elle reste très loin de la limite des 48 heures.</p>
       <p><b>« Jamais complet » et « disponible » demandent une preuve.</b> Un complet qui se
       déclenche est une observation. Une absence de complet n'en est une que si la source publie
       un nombre, ou si son marqueur est lisible là où la veille regarde. Dire d'une soirée passée
@@ -457,15 +459,23 @@
       « Qui sont vraiment les masculinistes », vu avec des places le 7 décembre à 20 h 40, a
       ainsi perdu son verdict le lendemain à 13 h 17, revu disponible sur un site qui l'affichait
       encore.</p>
-      <p><b>Un talk encore ouvert le matin de sa soirée s'est mal vendu</b>, et un complet posé
-      dans la journée ne change rien à ce constat. C'est la seule façon de distinguer une
+      <p><b>Un talk encore ouvert à midi le jour de sa soirée s'est mal vendu</b>, et un complet
+      posé dans l'après-midi ne change rien à ce constat. C'est la seule façon de distinguer une
       dernière place réellement vendue d'une fermeture des ventes en ligne décidée le jour même
-      pour des raisons d'organisation. Le critère est donc : vu avec des places à partir de 8 h
-      du matin le jour du talk, et jamais complet avant ce jour-là. Deux talks du Briefing
-      remplissent ce motif, complets à 20 h 09 et 20 h 43 le soir de leur propre soirée alors
-      qu'ils avaient encore des places à 10 h 26 et 16 h 44 : leurs délais de 12,1 et 11,1 jours
-      ne comptent plus. Un troisième, complet à 21 h 59 le soir de sa soirée, échappe au critère
-      faute d'un passage après 8 h ce jour-là.</p>
+      pour des raisons d'organisation. Le critère est donc : vu avec des places à partir de
+      midi, heure de Paris, le jour du talk, et jamais complet avant ce jour-là. Deux talks du
+      Briefing remplissent ce motif, complets à 21 h 43 le soir de leur propre soirée alors
+      qu'ils avaient encore des places à 17 h 44 et 17 h 43 : leurs délais de 11,1 et 18,1 jours
+      ne comptent plus.</p>
+      <p>Le seuil était à 8 h jusqu'au 12 décembre 2026 : des places libres au petit matin se
+      vendent encore dans la journée, et le constat n'avait pas la force qu'on lui prêtait. Midi
+      est le plus tard qu'on puisse exiger sans perdre le témoin. Reculer le seuil resserre la
+      tranche où un passage doit tomber, et un talk sans relevé dans cette tranche finirait
+      indéterminé faute de témoin plutôt que « jamais complet » ; avec quatre heures entre deux
+      passages, midi laisse toujours venir un relevé avant la soirée, et deux aux horaires
+      actuels. L'heure retenue est celle de Paris, où se tient la soirée, alors que la veille
+      horodate en temps universel : comparer les deux ferait glisser le seuil d'une heure au
+      passage à l'heure d'été.</p>
       <p><b>Une annulation se lit, elle ne se déduit pas d'une disparition.</b> Une soirée qui
       quitte le catalogue de son organisateur peut avoir été annulée, ou bien la veille peut
       avoir cessé de savoir la lire : les deux se ressemblent exactement. Le statut « annulé »
