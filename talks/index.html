@@ -129,6 +129,7 @@
     background: var(--color-bg); border: 1px solid var(--color-border-line);
     font-family: var(--font-anthropic-serif); font-size: 1rem; color: var(--color-fg-muted); }
   .bt-veille-nom { font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); }
+  .bt-veille-vide { font-size: 12px; color: var(--color-text-secondary); font-style: italic; margin-top: 2px; }
   .bt-veille-age { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted);
     font-variant-numeric: tabular-nums; }
   .bt-veille-btn { appearance: none; font: inherit; font-size: var(--cds-font-size-caption);
@@ -311,9 +312,11 @@
     </p>
     <div class="bt-veilles" data-draw="k_veilles"></div>
     <p class="bt-note">
-      Cette page lit le dépôt à chaque ouverture : elle est aussi à jour que la dernière veille.
-      GitHub plafonne les exécutions programmées à environ trois par jour et par organisateur ;
-      forcer un passage ouvre sa page de lancement, puis cette page guette le résultat.
+      Cette page est aussi à jour que la dernière veille, et les quatre passent toutes les quatre
+      heures. L'horodatage dit quand la veille est passée, et non quand elle a trouvé quelque
+      chose : un organisateur qui n'annonce aucune soirée est lu comme les autres, et sa carte le
+      dit. Forcer un passage ouvre sa page de lancement, puis cette page guette le résultat ;
+      c'est utile pour voir tout de suite l'effet d'un changement, sans attendre le tour suivant.
     </p>
 
     <div class="bt-tiles">
@@ -883,6 +886,11 @@
   const ATTENTE_MAX = 420000;
   const suivis = {};                // organisateur -> surveillance en cours
 
+  const aVenir = (orga) => {
+    const auj = new Date().toISOString().slice(0, 10);
+    return BT.lignes().some((x) => x.organisateur === orga && x.date_event >= auj);
+  };
+
   const dernierPassage = (orga) => {
     let d = '';
     BT.lignes().forEach((x) => {
@@ -943,6 +951,17 @@
       age.className = 'bt-veille-age';
       age.textContent = anciennete(dernierPassage(o.nom));
       carte.appendChild(age);
+
+      // Un organisateur entre deux saisons n'annonce rien, et la veille lit
+      // correctement ce rien. Sans le dire, la carte montre un compteur frais
+      // au-dessus d'un tableau sans aucune de ses soirées, ce qui se lit comme
+      // une panne.
+      if (!aVenir(o.nom)) {
+        const vide = document.createElement('div');
+        vide.className = 'bt-veille-vide';
+        vide.textContent = 'aucune soirée annoncée';
+        carte.appendChild(vide);
+      }
 
       const btn = document.createElement('button');
       btn.type = 'button';
