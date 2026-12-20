@@ -53,6 +53,7 @@
     --color-fg-muted: #79736b;
     --color-border-line: #e6e1d9;
     --color-ok: #2f7a4f;
+    --color-warn: #966411;
     --color-bad: #b04228;
 
     --cds-border: var(--color-border-line);
@@ -73,6 +74,7 @@
       --color-fg-muted: #948d81;
       --color-border-line: #332f27;
       --color-ok: #63bd87;
+      --color-warn: #dfa85a;
       --color-bad: #e08264;
       --cds-surface-popover: #262219;
       --cds-shadow-popover: 0 8px 24px rgba(0, 0, 0, .5);
@@ -89,6 +91,7 @@
     --color-fg-muted: #948d81;
     --color-border-line: #332f27;
     --color-ok: #63bd87;
+    --color-warn: #dfa85a;
     --color-bad: #e08264;
     --cds-surface-popover: #262219;
     --cds-shadow-popover: 0 8px 24px rgba(0, 0, 0, .5);
@@ -213,6 +216,9 @@
 
   .bt-pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; border: 1px solid var(--color-border-line); }
   .bt-infini { color: var(--color-bad); font-size: 16px; line-height: 1; font-weight: 600; }
+  .bt-delai.vite { color: var(--color-ok); }
+  .bt-delai.moyen { color: var(--color-warn); }
+  .bt-delai.lent { color: var(--color-bad); }
   .bt-pill.oui { color: var(--color-bad); border-color: color-mix(in srgb, var(--color-bad) 40%, transparent); }
   .bt-pill.non { color: var(--color-ok); border-color: color-mix(in srgb, var(--color-ok) 40%, transparent); }
   .bt-pill.passe { color: var(--color-text-secondary); }
@@ -1307,8 +1313,21 @@
         infini.textContent = '∞';
         infini.title = 'Encore des places à midi le jour de la soirée : aucun délai à compter';
         cel(infini);
+      } else if (typeof t.jours_avant_complet === 'number') {
+        // vert sous 5 jours, orange jusqu'à 10, rouge au-delà. La couleur
+        // seule ne porte pas l'information : l'infobulle dit la tranche en
+        // toutes lettres, pour qui ne distingue pas le vert du rouge.
+        const j = t.jours_avant_complet;
+        const [bande, dit] = j < 5 ? ['vite', 'rempli en moins de 5 jours']
+          : j < 10 ? ['moyen', 'rempli entre 5 et 10 jours']
+            : ['lent', 'rempli en 10 jours ou plus'];
+        const d = document.createElement('span');
+        d.className = `bt-delai ${bande}`;
+        d.textContent = BT.nb(j, 1);
+        d.title = dit;
+        cel(d);
       } else {
-        cel(typeof t.jours_avant_complet === 'number' ? BT.nb(t.jours_avant_complet, 1) : '—');
+        cel('—');
       }
       // on dit le compte plutot que le taux, et la capacite quand on la connait
       cel(typeof t.inscrits !== 'number' ? '\u2014'
