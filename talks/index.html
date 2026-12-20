@@ -212,6 +212,7 @@
   .bt-table tbody tr.bt-passe:hover { opacity: 1; }
 
   .bt-pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; border: 1px solid var(--color-border-line); }
+  .bt-infini { color: var(--color-bad); font-size: 16px; line-height: 1; font-weight: 600; }
   .bt-pill.oui { color: var(--color-bad); border-color: color-mix(in srgb, var(--color-bad) 40%, transparent); }
   .bt-pill.non { color: var(--color-ok); border-color: color-mix(in srgb, var(--color-ok) 40%, transparent); }
   .bt-pill.passe { color: var(--color-text-secondary); }
@@ -1296,7 +1297,19 @@
       cel(BT.jour(t.complet_le));
       cel(typeof t.complet_marge_h === 'number' ? `± ${BT.nb(t.complet_marge_h, 0)} h`
         : (t.complet_le ? 'indéterminée' : '—'));
-      cel(typeof t.jours_avant_complet === 'number' ? BT.nb(t.jours_avant_complet, 1) : '—');
+      // « jamais complet » n'est pas un délai manquant, c'est un délai qui n'a
+      // pas eu lieu : le talk avait encore des places à midi le jour de sa
+      // soirée. L'infini le distingue du tiret des lignes simplement non
+      // mesurées (indéterminées, disponibles, annulées).
+      if (t.statut === 'jamais complet') {
+        const infini = document.createElement('span');
+        infini.className = 'bt-infini';
+        infini.textContent = '∞';
+        infini.title = 'Encore des places à midi le jour de la soirée : aucun délai à compter';
+        cel(infini);
+      } else {
+        cel(typeof t.jours_avant_complet === 'number' ? BT.nb(t.jours_avant_complet, 1) : '—');
+      }
       // on dit le compte plutot que le taux, et la capacite quand on la connait
       cel(typeof t.inscrits !== 'number' ? '\u2014'
         : (typeof t.capacite === 'number'
