@@ -1,6 +1,7 @@
 /* EventPDF : copies locales (IndexedDB), lisibles sans réseau.
    docs  : fiche de chaque PDF (nom, type, date…)
-   files : le PDF lui-même (ArrayBuffer, plus fiable que Blob dans Safari) et sa vignette
+   files : le PDF lui-même (ArrayBuffer, plus fiable que Blob dans Safari)
+   meta  : chemin et vignette de chaque copie, pour afficher la grille sans relire les PDF
    kv    : uid = compte propriétaire des copies */
 /* aussi chargé par sw.js, où window n'existe pas */
 self.EPStore=(function(){
@@ -8,8 +9,13 @@ let dbp=null;
 function open(){
   if(dbp)return dbp;
   dbp=new Promise((ok,ko)=>{
-    const r=indexedDB.open('eventpdf',1);
-    r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('docs',{keyPath:'id'});d.createObjectStore('files',{keyPath:'id'});d.createObjectStore('kv');};
+    const r=indexedDB.open('eventpdf',2);
+    r.onupgradeneeded=e=>{const d=r.result;
+      if(e.oldVersion<1){d.createObjectStore('docs',{keyPath:'id'});d.createObjectStore('files',{keyPath:'id'});d.createObjectStore('kv');}
+      const m=d.createObjectStore('meta',{keyPath:'id'});
+      // version 1 : la vignette était rangée avec le PDF
+      if(e.oldVersion===1)r.transaction.objectStore('files').openCursor().onsuccess=x=>{const c=x.target.result;if(c){m.put({id:c.value.id,path:c.value.path,thumb:c.value.thumb||''});c.continue();}};
+    };
     r.onsuccess=()=>{const d=r.result;d.onclose=()=>{dbp=null;};d.onversionchange=()=>{d.close();dbp=null;};ok(d);};
     r.onerror=()=>{dbp=null;ko(r.error);};
   });
@@ -32,8 +38,11 @@ return{
   docs:()=>tx(['docs'],'readonly',t=>t.objectStore('docs').getAll()),
   file:id=>tx(['files'],'readonly',t=>t.objectStore('files').get(id)),
   putDoc:d=>tx(['docs'],'readwrite',t=>{t.objectStore('docs').put(d);}),
-  putFile:f=>tx(['files'],'readwrite',t=>{t.objectStore('files').put(f);}),
-  remove:id=>tx(['docs','files'],'readwrite',t=>{t.objectStore('docs').delete(id);t.objectStore('files').delete(id);}),
-  wipe:()=>tx(['docs','files','kv'],'readwrite',t=>{['docs','files','kv'].forEach(s=>t.objectStore(s).clear());})
+  metas:()=>tx(['meta'],'readonly',t=>t.objectStore('meta').getAll()),
+  meta:id=>tx(['meta'],'readonly',t=>t.objectStore('meta').get(id)),
+  putMeta:m=>tx(['meta'],'readwrite',t=>{t.objectStore('meta').put(m);}),
+  putFile:({id,path,buf,thumb})=>tx(['files','meta'],'readwrite',t=>{t.objectStore('files').put({id,path,buf});t.objectStore('meta').put({id,path,thumb});}),
+  remove:id=>tx(['docs','files','meta'],'readwrite',t=>{['docs','files','meta'].forEach(s=>t.objectStore(s).delete(id));}),
+  wipe:()=>tx(['docs','files','meta','kv'],'readwrite',t=>{['docs','files','meta','kv'].forEach(s=>t.objectStore(s).clear());})
 };
 })();

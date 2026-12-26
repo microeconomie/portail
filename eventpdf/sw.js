@@ -2,7 +2,7 @@
    Les PDF, eux, sont dans IndexedDB (store.js).
    À CHAQUE modification d'un fichier de l'app : augmenter VERSION, sinon les appareils gardent l'ancienne. */
 importScripts('store.js');
-const VERSION='4';
+const VERSION='5';
 const CACHE='eventpdf-'+VERSION;
 const FILES=['./','manifest.json','style.css','store.js','pdf.js','app.js',
   'vendor/supabase.js','vendor/pdf.min.mjs','vendor/pdf.worker.min.mjs',
@@ -37,7 +37,7 @@ async function receive(m){
   const d=m.doc,o={title:d.name,tag:d.id,data:{id:d.id}};
   try{
     if(await EPStore.uid()!==m.uid)return{title:'EventPDF',body:'Connecte-toi pour retrouver tes PDF.'};
-    const had=await EPStore.file(d.id);
+    const had=await EPStore.meta(d.id);
     if(!had||had.path!==d.file_path){
       const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
       try{

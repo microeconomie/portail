@@ -30,7 +30,8 @@ best-notif.
 
 ## EventPDF (`eventpdf/`)
 
-6 PDF temporaires au plus par compte (billets, cartes cadeaux, autres), lisibles sans réseau :
+30 PDF temporaires au plus par compte, par pages de 6 (billets, preuves de réservation, cartes cadeaux, avoirs,
+autres), filtrables par catégorie et lisibles sans réseau :
 https://microeconomie.github.io/portail/eventpdf/
 
 - **Hors connexion** : `sw.js` met toute l'app en cache, `store.js` garde les PDF dans IndexedDB. L'app affiche
@@ -42,8 +43,8 @@ https://microeconomie.github.io/portail/eventpdf/
   fichier à sa liste `FILES`. Une app déjà ouverte se recharge seule quand on y revient.
 - **Déconnexion** : efface les copies de l'appareil. Dans un navigateur, se déconnecter du Portail aussi ;
   dans l'app installée, les PDF restent lisibles et une reconnexion est proposée.
-- **Base** : table `ep_documents` (`slot` de 1 à 6, unique par compte, d'où la limite de 6) et bucket privé
-  `eventpdf-files` (PDF, 10 Mo, un dossier par compte). Schéma : `eventpdf/sql/001_eventpdf.sql`.
+- **Base** : table `ep_documents` (`slot` de 1 à 30, unique par compte, d'où la limite de 30) et bucket privé
+  `eventpdf-files` (PDF, 10 Mo, un dossier par compte). Schéma : `eventpdf/sql/`, fichiers numérotés à appliquer dans l'ordre.
 - **Copie automatique** : après un ajout ou un remplacement, l'app appelle la fonction Supabase `eventpdf-push`
   (source : `eventpdf/supabase/eventpdf-push.ts`, déployée avec `verify_jwt` désactivé, identité vérifiée dans le code). Elle
   envoie un message push aux autres appareils abonnés ; `sw.js` télécharge le PDF app fermée, puis affiche une
@@ -53,4 +54,5 @@ https://microeconomie.github.io/portail/eventpdf/
 - **Corbeille** : supprimer remplit `deleted_at` et libère la place (`slot` vide). Restaurable 30 jours, puis
   effacé (fichier et fiche) par la fonction `eventpdf-purge`, appelée chaque nuit par pg_cron
   (`eventpdf/sql/003_corbeille.sql`, source `eventpdf/supabase/eventpdf-purge.ts`, `verify_jwt` désactivé).
+  Elle efface aussi les fichiers restés sans fiche depuis plus de 24 heures.
 - `vendor/` : pdf.js 4.10.38 (version « legacy »), supabase-js 2, polices Instrument Sans et Bricolage Grotesque.
