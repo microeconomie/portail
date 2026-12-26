@@ -1,4 +1,4 @@
-/* EventPDF : 6 PDF temporaires au plus (billets, cartes cadeaux…), lisibles sans réseau.
+/* EventPDF : 30 PDF temporaires au plus (billets, cartes cadeaux…), par pages de 6, lisibles sans réseau.
    Principe : on affiche toujours d'abord les copies de l'appareil, puis on synchronise avec Supabase
    (projet aimeri-unique, table ep_documents, bucket privé eventpdf-files). Une absence de réseau ou une
    session expirée ne doit JAMAIS empêcher d'ouvrir un PDF déjà copié. */
@@ -6,7 +6,7 @@
 const URL_SB='https://rwsfkihoudtfobeiumrx.supabase.co';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ3c2ZraWhvdWR0Zm9iZWl1bXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3OTM2NzQsImV4cCI6MjA5MjM2OTY3NH0._psSFL4bQI8nIoWxb1D9Qpfj3eVq56yV-Z3xUB6s9B4';
 const TOKEN_KEY='sb-rwsfkihoudtfobeiumrx-auth-token'; // clé par défaut, commune à toutes les apps du portail
-const MAX=6,MAX_SIZE=10485760,BUCKET='eventpdf-files';
+const MAX=30,PAGE=6,MAX_SIZE=10485760,BUCKET='eventpdf-files';
 const Store=window.EPStore,Pdf=window.EPPdf;
 // réseau qui traîne (cave, métro) : on abandonne au lieu d'attendre indéfiniment
 const sb=window.supabase.createClient(URL_SB,KEY,{global:{fetch:(u,o={})=>{
@@ -26,14 +26,17 @@ const P={
   file:'<path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v5h5"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',close:'<path d="M6 6l12 12M18 6 6 18"/>',
   share:'<path d="M12 15V4M8 7.500 12 3.500l4 4M6 11H5v9h14v-9h-1"/>',zoom:'<circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.200-4.200M11 8.500v5M8.500 11h5"/>',
+  calendar:'<rect x="4" y="5.500" width="16" height="14.500" rx="1.500"/><path d="M4 10h16M8 3.500v4M16 3.500v4M9 15l2.200 2.200L15.500 13"/>',
+  tag:'<path d="M4 4.500h7.500l8.500 8.500-7 7L4.500 11.500Z"/><path d="M8.300 8.300h.01" stroke-width="3"/>',
   bin:'<path d="M4.5 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5"/>',
   user:'<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20c.8-3.600 3.500-5.500 7-5.500s6.200 1.900 7 5.500"/>',check:'<path d="m5 12.500 4.500 4.500L19 7.500"/>',cloud:'<path d="M7 18.500a4 4 0 0 1-.500-7.970A5.500 5.500 0 0 1 17.200 9.600 4.500 4.500 0 0 1 17 18.500Z"/>'
 };
 const ico=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
-const TYPES={billet:['Billet','ticket'],carte_cadeau:['Carte cadeau','gift'],autre:['Autre','file']};
+// libellé, icône, libellé du filtre
+const TYPES={billet:['Billet','ticket','Billets'],reservation:['Preuve de réservation','calendar','Réservations'],carte_cadeau:['Carte cadeau','gift','Cartes cadeaux'],avoir:["Avoir / bon d'achat",'tag','Avoirs'],autre:['Autre','file','Autres']};
 const mark=`<div class="mark"><i>${ico('ticket')}</i><h1>EventPDF</h1></div>`;
 
-let docs=[],trash=[],thumbs={},paths={},uid=null,session=null,online=true,syncing=false,shell=false,screen='',apps=new Set();
+let docs=[],trash=[],thumbs={},paths={},uid=null,session=null,online=true,syncing=false,shell=false,screen='',apps=new Set(),filter='';
 
 /* ---------- dates ---------- */
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -63,7 +66,7 @@ function errMsg(e){
 const hasFile=d=>paths[d.id]===d.file_path;
 async function loadLocal(){
   const l=(await Store.docs())||[],th={},pa={};
-  for(const d of l){const f=await Store.file(d.id);if(f){th[d.id]=f.thumb;pa[d.id]=f.path;}}
+  for(const f of await Store.metas()){th[f.id]=f.thumb;pa[f.id]=f.path;}
   docs=l;thumbs=th;paths=pa;
 }
 // relit les copies : un PDF a pu être reçu en arrière-plan (sw.js), sans aperçu
@@ -74,7 +77,7 @@ const refreshLocal=()=>lock(async()=>{
   for(const d of docs.slice()){
     if(!hasFile(d)||thumbs[d.id]||noThumb.has(d.file_path))continue;
     noThumb.add(d.file_path);
-    try{const f=await Store.file(d.id);await saveFile({id:d.id,file_path:f.path},f.buf,await Pdf.thumb(f.buf));if(screen==='home')renderHome();}catch(_){}
+    try{const f=await Store.file(d.id),t=await Pdf.thumb(f.buf);await Store.putMeta({id:d.id,path:f.path,thumb:t});thumbs[d.id]=t;if(screen==='home')renderHome();}catch(_){}
   }
 });
 async function saveFile(d,buf,thumb){
@@ -170,7 +173,8 @@ function paintStatus(){const el=$('status');if(!el)return;const s=status();el.cl
 
 function renderHome(){
   screen='home';
-  const list=sorted(),free=MAX-list.length,past=list.some(d=>daysLeft(d.expires_on)<0);
+  if(filter&&!docs.some(d=>d.type===filter))filter='';
+  const all=sorted(),list=filter?all.filter(d=>d.type===filter):all,free=MAX-all.length,past=all.some(d=>daysLeft(d.expires_on)<0);
   const card=d=>{const e=expiry(d.expires_on),[tl,ti]=TYPES[d.type]||TYPES.autre;
     return `<article class="card t-${esc(d.type)} ${e.c==='past'?'is-past':''}">
       <button class="open" data-open="${esc(d.id)}" aria-label="Ouvrir ${esc(d.name)}">
@@ -180,16 +184,26 @@ function renderHome(){
       </button>
       <button class="more" data-edit="${esc(d.id)}" aria-label="Modifier ou supprimer ${esc(d.name)}">${ico('more')}</button>
     </article>`;};
-  const slots=Array.from({length:Math.max(0,free)},(_,i)=>`<button class="card empty" data-add aria-label="Ajouter un PDF">${ico('plus')}${i===0?'<span>Ajouter un PDF</span>':''}</button>`).join('');
-  $app.innerHTML=`<header class="top">${mark}<div class="right"><span class="count">${list.length} sur ${MAX}</span><button class="round" id="acct" aria-label="Mon compte">${ico('user')}</button></div></header>
-    <p id="status"></p>
+  // pages de 6 : la dernière est complétée par des places libres ; si tout est plein, une page vide suit
+  const cells=list.map(card),add=Math.min(free,PAGE-cells.length%PAGE);
+  for(let i=0;i<add;i++)cells.push(`<button class="card empty" data-add aria-label="Ajouter un PDF">${ico('plus')}${i===0?'<span>Ajouter un PDF</span>':''}</button>`);
+  const pages=[];for(let i=0;i<cells.length;i+=PAGE)pages.push(`<section class="grid" aria-label="Page ${i/PAGE+1}">${cells.slice(i,i+PAGE).join('')}</section>`);
+  const chip=(k,t,n)=>`<button data-filter="${k}" aria-pressed="${filter===k}">${t} <span>${n}</span></button>`;
+  const chips=all.length?`<nav class="chips" id="chips" aria-label="Afficher">${chip('','Tous',all.length)}${Object.entries(TYPES).map(([k,v])=>[k,v[2],all.filter(d=>d.type===k).length]).filter(x=>x[2]).map(x=>chip(...x)).join('')}</nav>`:'';
+  const y=window.scrollY,cx=$('chips')?$('chips').scrollLeft:0;
+  $app.innerHTML=`<header class="top" id="top"><div class="row">${mark}<div class="right">${trash.length?`<button class="round" id="bin" aria-label="Corbeille, ${trash.length} PDF">${ico('bin')}<em>${trash.length}</em></button>`:''}<button class="round" id="acct" aria-label="Mon compte">${ico('user')}</button></div></div>
+    <div class="row sub"><p id="status"></p><span class="count">${all.length} sur ${MAX}</span></div>${chips}</header>
     ${!session&&!localStorage.getItem(TOKEN_KEY)?`<div class="banner"><p>Ta session a expiré. Tes PDF restent lisibles ici, reconnecte-toi pour les modifier.</p><button class="btn" id="relog">Me reconnecter</button></div>`:''}
     ${isIOS&&!standalone?`<div class="banner"><p><b>Pour l'ouvrir sans réseau :</b> dans Safari, touche Partager puis « Sur l'écran d'accueil », et ouvre EventPDF depuis cette icône.</p></div>`:''}
     ${canPush&&standalone&&session&&Notification.permission==='default'&&!localStorage.getItem(LATER)?`<div class="banner"><p><b>Copie automatique :</b> un PDF ajouté depuis ton ordi arrive ici tout seul, même app fermée. Une notification te prévient à chaque fois.</p><div class="two"><button class="btn" id="pLater">Plus tard</button><button class="btn main" id="pOn">Activer</button></div></div>`:''}
-    <div class="grid">${list.map(card).join('')}${slots}</div>
-    ${free<=0?`<p class="note">Tes 6 places sont prises. Supprime ${past?'un PDF expiré':'un PDF'} pour en ajouter un autre.</p>`:''}
-    ${trash.length?`<button class="bin" id="bin">${ico('bin')}Corbeille (${trash.length})</button>`:''}`;
-  paintStatus();
+    ${pages.join('')}
+    ${free<=0?`<p class="note">Tes ${MAX} places sont prises. Supprime ${past?'un PDF expiré':'un PDF'} pour en ajouter un autre.</p>`:''}
+    ${pages.length>1?`<div class="dots" id="dots" aria-hidden="true">${pages.map(()=>'<i></i>').join('')}</div>`:''}`;
+  paintStatus(); // avant la mesure de l'en-tête
+  document.documentElement.style.setProperty('--head',$('top').offsetHeight+'px');
+  if($('chips'))$('chips').scrollLeft=cx;
+  window.scrollTo(0,y);paintDots();
+  $app.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;window.scrollTo(0,0);renderHome();const a=$app.querySelector('[aria-pressed=true]');if(a){a.scrollIntoView({inline:'center',block:'nearest'});a.focus({preventScroll:true});}});
   $('acct').onclick=openAccount;
   if($('pOn')){$('pOn').onclick=enablePush;$('pLater').onclick=()=>{localStorage.setItem(LATER,'1');renderHome();};}
   if($('bin'))$('bin').onclick=()=>openTrash();
@@ -198,6 +212,16 @@ function renderHome(){
   $app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openForm(docs.find(d=>d.id===b.dataset.edit)));
   $app.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openViewer(docs.find(d=>d.id===b.dataset.open)));
 }
+
+// repère de page, à droite
+function paintDots(){
+  const el=$('dots');if(!el)return;
+  const head=$('top').offsetHeight,g=[...$app.querySelectorAll('.grid')],mid=head+(innerHeight-head)/2;
+  let n=g.findIndex(x=>x.getBoundingClientRect().bottom>mid);if(n<0)n=g.length-1;
+  [...el.children].forEach((x,i)=>{x.className=i===n?'on':'';});
+}
+window.addEventListener('scroll',paintDots,{passive:true});
+window.addEventListener('resize',()=>{if(screen==='home'&&$('top'))document.documentElement.style.setProperty('--head',$('top').offsetHeight+'px');paintDots();});
 
 /* ---------- connexion ---------- */
 function renderLogin(err,mail){
@@ -250,7 +274,7 @@ function openAccount(){
 const cleanName=n=>n.replace(/\.pdf$/i,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
 function openForm(d){
   if(!session)return toast(localStorage.getItem(TOKEN_KEY)?'Pas de réseau : tu peux lire tes PDF, pas les modifier.':'Reconnecte-toi pour modifier tes PDF.');
-  let picked=null,type=d?d.type:'billet';
+  let picked=null,type=d?d.type:filter||'billet';
   showSheet(`${sheetHead(d?'Modifier':'Ajouter un PDF')}
     <form id="df" novalidate>
       <label class="pick"><input type="file" id="file" accept="application/pdf,.pdf"><span id="fileTxt">${ico('file')}<b>${d?'Remplacer le PDF':'Choisir un PDF'}</b><small>10 Mo maximum</small></span></label>
@@ -274,7 +298,7 @@ function openForm(d){
     if(!exp)return bad("Indique la date d'expiration.");
     if(!d&&daysLeft(exp)<0)return bad('Cette date est déjà passée.');
     bad('');const b=$('save');busy(b,true,'Enregistrement…');
-    try{const id=await lock(()=>save(d,{name,type,expires_on:exp},picked));const pushed=!!picked&&await announce(id);
+    try{const id=await lock(()=>save(d,{name,type,expires_on:exp},picked));if(filter&&type!==filter)filter='';const pushed=!!picked&&await announce(id);
       delete $sheet.dataset.busy;$sheet.close();toast((d?'Modifications enregistrées':'Ajouté, lisible sans réseau')+(pushed?' et envoyé à tes autres appareils.':'.'));}
     catch(x){busy(b,false,d?'Enregistrer':'Ajouter');bad(x.friendly||errMsg(x));}
     renderHome();
@@ -293,7 +317,7 @@ function openTrash(msg){
   const full=docs.length>=MAX;
   showSheet(`${sheetHead('Corbeille')}
     <p class="muted small">Chaque PDF est effacé définitivement 30 jours après sa suppression.</p>
-    ${full&&trash.length?'<p class="err">Tes 6 places sont prises : supprime un PDF pour pouvoir en restaurer un.</p>':''}
+    ${full&&trash.length?'<p class="err">Tes 30 places sont prises : supprime un PDF pour pouvoir en restaurer un.</p>':''}
     ${msg?`<p class="err" role="alert">${esc(msg)}</p>`:''}
     ${trash.length?`<ul class="trash">${trash.map(d=>{const[tl,ti]=TYPES[d.type]||TYPES.autre,n=purgeIn(d);return `<li class="t-${esc(d.type)}">
       <div class="ti">${ico(ti)}<div><b>${esc(d.name)}</b><small>${tl}, ${daysLeft(d.expires_on)<0?'expiré le':'expire le'} ${esc(fDate(d.expires_on))}</small><small>${n<1?"Effacé aujourd'hui":n===1?'Effacé demain':`Effacé dans ${n} jours`}</small></div></div>
@@ -314,8 +338,8 @@ const friendly=m=>Object.assign(new Error(m),{friendly:m});
 
 async function freeSlot(){
   const cur=await sb.from('ep_documents').select('slot');if(cur.error)throw cur.error;
-  const used=new Set(cur.data.map(x=>x.slot)),slot=[1,2,3,4,5,6].find(n=>!used.has(n));
-  if(!slot)throw friendly('Tes 6 places sont déjà prises.');
+  const used=new Set(cur.data.map(x=>x.slot)),slot=Array.from({length:MAX},(_,i)=>i+1).find(n=>!used.has(n));
+  if(!slot)throw friendly('Tes 30 places sont déjà prises.');
   return slot;
 }
 async function save(d,meta,file){
