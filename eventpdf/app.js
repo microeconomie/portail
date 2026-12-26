@@ -1,0 +1,378 @@
+/* EventPDF : 6 PDF temporaires au plus (billets, cartes cadeaux…), lisibles sans réseau.
+   Principe : on affiche toujours d'abord les copies de l'appareil, puis on synchronise avec Supabase
+   (projet aimeri-unique, table ep_documents, bucket privé eventpdf-files). Une absence de réseau ou une
+   session expirée ne doit JAMAIS empêcher d'ouvrir un PDF déjà copié. */
+(function(){
+const URL_SB='https://rwsfkihoudtfobeiumrx.supabase.co';
+const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ3c2ZraWhvdWR0Zm9iZWl1bXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3OTM2NzQsImV4cCI6MjA5MjM2OTY3NH0._psSFL4bQI8nIoWxb1D9Qpfj3eVq56yV-Z3xUB6s9B4';
+const TOKEN_KEY='sb-rwsfkihoudtfobeiumrx-auth-token'; // clé par défaut, commune à toutes les apps du portail
+const MAX=6,MAX_SIZE=10485760,BUCKET='eventpdf-files';
+const Store=window.EPStore,Pdf=window.EPPdf;
+// réseau qui traîne (cave, métro) : on abandonne au lieu d'attendre indéfiniment
+const sb=window.supabase.createClient(URL_SB,KEY,{global:{fetch:(u,o={})=>{
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),String(u).includes('/storage/')?120000:15000);
+  if(o.signal)o.signal.addEventListener('abort',()=>c.abort());
+  return fetch(u,{...o,signal:c.signal}).finally(()=>clearTimeout(t));
+}}});
+const $=id=>document.getElementById(id);
+const $app=$('app'),$sheet=$('sheet'),$viewer=$('viewer'),$toast=$('toast');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const standalone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+
+const P={
+  ticket:'<path d="M3 9V6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5V9a3 3 0 0 0 0 6v2.500a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500V15a3 3 0 0 0 0-6Z"/><path d="M14 5v2.500M14 10.700v2.600M14 16.500V19"/>',
+  gift:'<path d="M4 11h16v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8ZM3 7.500h18V11H3zM12 7.500V20M12 7.500C9 7.500 7.500 6.500 7.500 5S10.500 3 12 7.500ZM12 7.500c3 0 4.500-1 4.500-2.500S13.500 3 12 7.500Z"/>',
+  file:'<path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v5h5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',close:'<path d="M6 6l12 12M18 6 6 18"/>',
+  share:'<path d="M12 15V4M8 7.500 12 3.500l4 4M6 11H5v9h14v-9h-1"/>',zoom:'<circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.200-4.200M11 8.500v5M8.500 11h5"/>',
+  user:'<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20c.8-3.600 3.500-5.500 7-5.500s6.200 1.900 7 5.500"/>',check:'<path d="m5 12.500 4.500 4.500L19 7.500"/>',cloud:'<path d="M7 18.500a4 4 0 0 1-.500-7.970A5.500 5.500 0 0 1 17.200 9.600 4.500 4.500 0 0 1 17 18.500Z"/>'
+};
+const ico=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+const TYPES={billet:['Billet','ticket'],carte_cadeau:['Carte cadeau','gift'],autre:['Autre','file']};
+const mark=`<div class="mark"><i>${ico('ticket')}</i><h1>EventPDF</h1></div>`;
+
+let docs=[],thumbs={},paths={},uid=null,session=null,online=true,syncing=false,shell=false,screen='',apps=new Set();
+
+/* ---------- dates ---------- */
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const pISO=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);};
+const daysLeft=s=>{const t=new Date();return Math.round((pISO(s)-new Date(t.getFullYear(),t.getMonth(),t.getDate()))/864e5);};
+const fDate=s=>pISO(s).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
+function expiry(s){const n=daysLeft(s);
+  if(n<0)return{t:'Expiré',c:'past'};
+  if(n===0)return{t:"Aujourd'hui",c:'soon'};
+  if(n===1)return{t:'Demain',c:'soon'};
+  return{t:n<60?`Dans ${n} jours`:`Dans ${Math.round(n/30.4)} mois`,c:n<=3?'soon':''};
+}
+// les plus proches d'abord, les expirés à la fin
+const sorted=()=>docs.slice().sort((a,b)=>{const x=daysLeft(a.expires_on)<0,y=daysLeft(b.expires_on)<0;return x!==y?(x?1:-1):a.expires_on.localeCompare(b.expires_on)||a.name.localeCompare(b.name,'fr');});
+
+let toastT;
+function toast(m){$toast.textContent=m;$toast.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{$toast.hidden=true;},4200);}
+const isNet=e=>!navigator.onLine||/fetch|network|load failed|abort|timed? ?out/i.test((e&&(e.message||e.name))||'');
+function errMsg(e){
+  if(isNet(e))return'Pas de réseau : réessaie une fois connecté.';
+  if(/maximum allowed size|too large/i.test(e.message||''))return'Ce PDF dépasse 10 Mo.';
+  if(e.code==='42501'||/row-level security/i.test(e.message||''))return"Ton compte n'a pas accès à cette action.";
+  return'Enregistrement impossible : '+(e.message||e);
+}
+
+/* ---------- copies locales ---------- */
+const hasFile=d=>paths[d.id]===d.file_path;
+async function loadLocal(){
+  docs=(await Store.docs())||[];thumbs={};paths={};
+  for(const d of docs){const f=await Store.file(d.id);if(f){thumbs[d.id]=f.thumb;paths[d.id]=f.path;}}
+}
+async function saveFile(d,buf,thumb){
+  await Store.putFile({id:d.id,path:d.file_path,buf,thumb});
+  thumbs[d.id]=thumb;paths[d.id]=d.file_path;
+}
+async function forget(id){await Store.remove(id);docs=docs.filter(d=>d.id!==id);delete thumbs[id];delete paths[id];}
+async function wipe(){await Store.wipe();docs=[];thumbs={};paths={};uid=null;apps=new Set();}
+
+// une opération à la fois : une synchro ne doit pas croiser un ajout ou une suppression
+let chain=Promise.resolve();
+const lock=fn=>{const p=chain.then(fn);chain=p.catch(()=>{});return p;};
+
+const COLS='id,slot,name,type,expires_on,file_path,file_size,created_at';
+function sync(){return lock(async()=>{
+  if(!session||!uid)return;
+  const who=uid;syncing=true;paintStatus();
+  try{
+    const acc=await sb.from('app_access').select('app');if(acc.error)throw acc.error;
+    if(who!==uid)return;
+    apps=new Set(acc.data.map(r=>r.app));
+    if(!apps.has('eventpdf')){await wipe();renderDenied();return;}
+    const r=await sb.from('ep_documents').select(COLS);if(r.error)throw r.error;
+    if(who!==uid)return;
+    online=true;
+    const ids=new Set(r.data.map(d=>d.id));
+    for(const d of docs.slice())if(!ids.has(d.id))await forget(d.id);
+    for(const d of r.data)await Store.putDoc(d);
+    docs=r.data;renderHome();
+    for(const d of docs.slice()){
+      if(hasFile(d))continue;
+      const f=await sb.storage.from(BUCKET).download(d.file_path);if(f.error)throw f.error;
+      const buf=await f.data.arrayBuffer();
+      let th='';try{th=await Pdf.thumb(buf);}catch(_){}
+      if(who!==uid)return;
+      await saveFile(d,buf,th);renderHome();
+    }
+  }catch(e){if(isNet(e))online=false;else toast('Synchronisation impossible : '+(e.message||e));}
+  finally{syncing=false;if(screen==='home')renderHome();}
+});}
+
+/* ---------- accueil ---------- */
+function status(){
+  const missing=docs.filter(d=>!hasFile(d)).length;
+  if(!online||!navigator.onLine)return missing?{c:'warn',t:`Hors connexion, ${missing} PDF non copié${missing>1?'s':''}`}:{c:'ok',t:'Hors connexion, tout est lisible'};
+  if(missing)return{c:syncing?'busy':'warn',t:syncing?'Copie sur cet appareil…':`${missing} PDF à copier`};
+  if(!shell)return{c:'busy',t:'Préparation du mode hors connexion…'};
+  if(isIOS&&!standalone)return{c:'warn',t:"À installer sur l'écran d'accueil pour le hors connexion"};
+  return{c:'ok',t:'Prêt hors connexion'};
+}
+function paintStatus(){const el=$('status');if(!el)return;const s=status();el.className='status '+s.c;el.textContent=s.t;}
+
+function renderHome(){
+  screen='home';
+  const list=sorted(),free=MAX-list.length,past=list.some(d=>daysLeft(d.expires_on)<0);
+  const card=d=>{const e=expiry(d.expires_on),[tl,ti]=TYPES[d.type]||TYPES.autre;
+    return `<article class="card t-${esc(d.type)} ${e.c==='past'?'is-past':''}">
+      <button class="open" data-open="${esc(d.id)}" aria-label="Ouvrir ${esc(d.name)}">
+        <span class="thumb">${thumbs[d.id]?`<img src="${esc(thumbs[d.id])}" alt="">`:ico(ti)}${hasFile(d)?'':`<em>${ico('cloud')}Pas encore copié</em>`}</span>
+        <span class="stub"><span class="kind">${ico(ti)}${tl}</span><b>${esc(d.name)}</b>
+          <span class="exp ${e.c}"><span>${esc(e.t)}</span><time datetime="${esc(d.expires_on)}">${esc(fDate(d.expires_on))}</time></span></span>
+      </button>
+      <button class="more" data-edit="${esc(d.id)}" aria-label="Modifier ou supprimer ${esc(d.name)}">${ico('more')}</button>
+    </article>`;};
+  const slots=Array.from({length:Math.max(0,free)},(_,i)=>`<button class="card empty" data-add aria-label="Ajouter un PDF">${ico('plus')}${i===0?'<span>Ajouter un PDF</span>':''}</button>`).join('');
+  $app.innerHTML=`<header class="top">${mark}<div class="right"><span class="count">${list.length} sur ${MAX}</span><button class="round" id="acct" aria-label="Mon compte">${ico('user')}</button></div></header>
+    <p id="status"></p>
+    ${!session&&!localStorage.getItem(TOKEN_KEY)?`<div class="banner"><p>Ta session a expiré. Tes PDF restent lisibles ici, reconnecte-toi pour les modifier.</p><button class="btn" id="relog">Me reconnecter</button></div>`:''}
+    ${isIOS&&!standalone?`<div class="banner"><p><b>Pour l'ouvrir sans réseau :</b> dans Safari, touche Partager puis « Sur l'écran d'accueil », et ouvre EventPDF depuis cette icône.</p></div>`:''}
+    <div class="grid">${list.map(card).join('')}${slots}</div>
+    ${free<=0?`<p class="note">Tes 6 places sont prises. Supprime ${past?'un PDF expiré':'un PDF'} pour en ajouter un autre.</p>`:''}`;
+  paintStatus();
+  $('acct').onclick=openAccount;
+  if($('relog'))$('relog').onclick=()=>renderLogin();
+  $app.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openForm());
+  $app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openForm(docs.find(d=>d.id===b.dataset.edit)));
+  $app.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openViewer(docs.find(d=>d.id===b.dataset.open)));
+}
+
+/* ---------- connexion ---------- */
+function renderLogin(err,mail){
+  screen='login';
+  $app.innerHTML=`<section class="login">${mark}<p>Connecte-toi avec ton compte du Portail.</p>
+    <form id="lf" novalidate>
+      <label>Email<input type="email" id="email" autocomplete="username" value="${esc(mail||'')}"></label>
+      <label>Mot de passe<input type="password" id="pwd" autocomplete="current-password"></label>
+      ${err?`<p class="err" role="alert">${esc(err)}</p>`:''}
+      <button class="btn main" id="go">Se connecter</button>
+      ${docs.length?'<button type="button" class="btn" id="back">Revenir à mes PDF</button>':''}
+    </form></section>`;
+  if($('back'))$('back').onclick=renderHome;
+  $('lf').onsubmit=async e=>{e.preventDefault();
+    const email=$('email').value.trim(),password=$('pwd').value;
+    if(!email||!password)return renderLogin('Renseigne ton email et ton mot de passe.',email);
+    $('go').disabled=true;$('go').textContent='Connexion…';
+    const{error}=await sb.auth.signInWithPassword({email,password});
+    if(error)renderLogin(isNet(error)?'Pas de réseau : la première connexion en a besoin.':/invalid/i.test(error.message)?'Email ou mot de passe incorrect.':'Connexion impossible : '+error.message,email);
+  };
+}
+function renderDenied(){
+  screen='denied';
+  $app.innerHTML=`<section class="login">${mark}<p>Ce compte n'a pas accès à EventPDF.</p><button class="btn" id="out">Utiliser un autre compte</button></section>`;
+  $('out').onclick=logout;
+}
+async function logout(){
+  await sb.auth.signOut({scope:'local'}).catch(()=>{});
+  session=null;await lock(wipe);renderLogin();
+}
+
+/* ---------- feuilles (formulaire, compte) ---------- */
+function showSheet(html){$sheet.innerHTML=html;if(!$sheet.open)$sheet.showModal();$sheet.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$sheet.close());}
+$sheet.addEventListener('click',e=>{if(e.target===$sheet&&!$sheet.dataset.busy)$sheet.close();});
+$sheet.addEventListener('cancel',e=>{if($sheet.dataset.busy)e.preventDefault();});
+const sheetHead=t=>`<header><h2 id="sheetTitle">${t}</h2><button class="round" type="button" data-close aria-label="Fermer">${ico('close')}</button></header>`;
+
+function openAccount(){
+  showSheet(`${sheetHead('Mon compte')}
+    ${session?`<p class="muted">${esc(session.user.email)}</p>`:''}
+    ${apps.size-(apps.has('admin')?1:0)>1?'<a class="btn" href="/portail/">Ouvrir le Portail</a>':''}
+    <button class="btn" id="resync">Synchroniser maintenant</button>
+    <button class="btn danger" id="out">Se déconnecter</button>
+    <p class="muted small">Se déconnecter efface les copies de cet appareil. Tes PDF restent enregistrés sur ton compte.</p>`);
+  $('resync').onclick=()=>{$sheet.close();resume();};
+  $('out').onclick=()=>{$sheet.close();logout();};
+}
+
+const cleanName=n=>n.replace(/\.pdf$/i,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
+function openForm(d){
+  if(!session)return toast(localStorage.getItem(TOKEN_KEY)?'Pas de réseau : tu peux lire tes PDF, pas les modifier.':'Reconnecte-toi pour modifier tes PDF.');
+  let picked=null,type=d?d.type:'billet';
+  showSheet(`${sheetHead(d?'Modifier':'Ajouter un PDF')}
+    <form id="df" novalidate>
+      <label class="pick"><input type="file" id="file" accept="application/pdf,.pdf"><span id="fileTxt">${ico('file')}<b>${d?'Remplacer le PDF':'Choisir un PDF'}</b><small>10 Mo maximum</small></span></label>
+      <label>Nom<input id="name" maxlength="60" autocomplete="off" value="${esc(d?d.name:'')}" placeholder="Concert, musée, train…"></label>
+      <fieldset><legend>Type</legend><div class="seg">${Object.entries(TYPES).map(([k,[l,i]])=>`<label class="t-${k}"><input type="radio" name="type" value="${k}" ${k===type?'checked':''}><span>${ico(i)}${l}</span></label>`).join('')}</div></fieldset>
+      <label>Date d'expiration<input type="date" id="exp" value="${esc(d?d.expires_on:'')}"></label>
+      <p class="err" id="ferr" role="alert" hidden></p>
+      <button class="btn main" id="save">${d?'Enregistrer':'Ajouter'}</button>
+    </form>
+    ${d?`<div class="del"><button class="btn danger" id="del" type="button">Supprimer</button></div>`:''}`);
+  const bad=m=>{$('ferr').textContent=m;$('ferr').hidden=!m;};
+  $('file').onchange=()=>{const f=$('file').files[0];if(!f)return;picked=f;bad('');
+    $('fileTxt').innerHTML=`${ico('check')}<b>${esc(f.name)}</b><small>${f.size<1048576?Math.max(1,Math.round(f.size/1024))+' Ko':(f.size/1048576).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Mo'}</small>`;
+    if(!$('name').value.trim())$('name').value=cleanName(f.name);};
+  const busy=(b,on,t)=>{b.disabled=on;b.textContent=t;if(on)$sheet.dataset.busy='1';else delete $sheet.dataset.busy;};
+  $('df').onsubmit=async e=>{e.preventDefault();
+    const name=$('name').value.trim(),exp=$('exp').value;type=$sheet.querySelector('[name=type]:checked').value;
+    if(!d&&!picked)return bad('Choisis un PDF.');
+    if(picked&&picked.size>MAX_SIZE)return bad('Ce PDF dépasse 10 Mo.');
+    if(!name)return bad('Donne-lui un nom.');
+    if(!exp)return bad("Indique la date d'expiration.");
+    if(!d&&daysLeft(exp)<0)return bad('Cette date est déjà passée.');
+    bad('');const b=$('save');busy(b,true,'Enregistrement…');
+    try{await lock(()=>save(d,{name,type,expires_on:exp},picked));delete $sheet.dataset.busy;$sheet.close();toast(d?'Modifications enregistrées.':'Ajouté, lisible sans réseau.');}
+    catch(x){busy(b,false,d?'Enregistrer':'Ajouter');bad(x.friendly||errMsg(x));}
+    renderHome();
+  };
+  if(d)$('del').onclick=()=>{
+    const box=$sheet.querySelector('.del');
+    box.innerHTML=`<p>Supprimer définitivement « ${esc(d.name)} » de tous tes appareils ?</p><div class="two"><button class="btn" id="no" type="button">Annuler</button><button class="btn danger solid" id="yes" type="button">Supprimer</button></div>`;
+    box.scrollIntoView({block:'end'});
+    $('no').onclick=()=>openForm(d);
+    $('yes').onclick=async()=>{const b=$('yes');busy(b,true,'Suppression…');
+      try{await lock(()=>del(d));delete $sheet.dataset.busy;$sheet.close();toast('PDF supprimé.');}
+      catch(x){busy(b,false,'Supprimer');bad(errMsg(x));}
+      renderHome();};
+  };
+}
+const friendly=m=>Object.assign(new Error(m),{friendly:m});
+
+async function save(d,meta,file){
+  let buf=null,th='',path=null;
+  if(file){
+    buf=await file.arrayBuffer();
+    try{th=await Pdf.thumb(buf);}
+    catch(e){throw friendly(e&&e.name==='PasswordException'?'Ce PDF est protégé par un mot de passe : enregistre une version sans protection.':"Ce fichier n'est pas un PDF lisible.");}
+    path=`${uid}/${crypto.randomUUID()}.pdf`;
+    const up=await sb.storage.from(BUCKET).upload(path,new Blob([buf],{type:'application/pdf'}),{contentType:'application/pdf'});
+    if(up.error)throw up.error;
+  }
+  const row={...meta,...(file?{file_path:path,file_size:buf.byteLength}:{})};
+  let r;
+  try{
+    if(d){r=await sb.from('ep_documents').update(row).eq('id',d.id).select(COLS).single();}
+    else{
+      const cur=await sb.from('ep_documents').select('slot');if(cur.error)throw cur.error;
+      const used=new Set(cur.data.map(x=>x.slot)),slot=[1,2,3,4,5,6].find(n=>!used.has(n));
+      if(!slot)throw friendly('Tes 6 places sont déjà prises.');
+      r=await sb.from('ep_documents').insert({...row,slot}).select(COLS).single();
+    }
+    if(r.error)throw r.error;
+  }catch(e){if(path)await sb.storage.from(BUCKET).remove([path]).catch(()=>{});throw e;}
+  await Store.putDoc(r.data);
+  docs=docs.filter(x=>x.id!==r.data.id).concat(r.data);
+  if(file){
+    await saveFile(r.data,buf,th);
+    if(d)await sb.storage.from(BUCKET).remove([d.file_path]).catch(()=>{});
+  }
+}
+async function del(d){
+  const r=await sb.from('ep_documents').delete().eq('id',d.id);if(r.error)throw r.error;
+  await sb.storage.from(BUCKET).remove([d.file_path]).catch(()=>{});
+  await forget(d.id);
+}
+
+/* ---------- lecture plein écran ---------- */
+let view=null,wake=null;
+async function keepAwake(){try{wake=await navigator.wakeLock.request('screen');}catch(_){}}
+async function openViewer(d){
+  const v=view={d,zoom:1,doc:null,io:null};
+  $viewer.innerHTML=`<div class="bar"><button class="round" id="vx" aria-label="Fermer">${ico('close')}</button><b>${esc(d.name)}</b><button class="round" id="vz" aria-label="Agrandir">${ico('zoom')}</button><button class="round" id="vs" aria-label="Partager ou enregistrer le PDF">${ico('share')}</button></div><div class="pages" id="pages"><p class="loading">Ouverture…</p></div>`;
+  $viewer.hidden=false;document.documentElement.classList.add('lock');$app.inert=true;
+  history.pushState({v:1},'');keepAwake();$('vx').focus();
+  $('vx').onclick=()=>history.back();
+  const $p=$('pages');
+  try{
+    let f=await Store.file(d.id);
+    if(!f){ // pas encore copié : on tente le réseau
+      const r=await sb.storage.from(BUCKET).download(d.file_path);if(r.error)throw friendly("Ce PDF n'est pas encore copié sur cet appareil. Ouvre EventPDF une fois avec du réseau.");
+      f={buf:await r.data.arrayBuffer()};
+    }
+    if(view!==v)return;
+    $('vs').onclick=()=>sharePdf(d,f.buf);
+    v.doc=await Pdf.open(f.buf);
+    if(view!==v){v.doc.destroy();return;}
+    $p.innerHTML='';
+    const first=(await v.doc.getPage(1)).getViewport({scale:1});
+    for(let n=1;n<=v.doc.numPages;n++){const s=document.createElement('div');s.className='page';s.dataset.n=n;s.style.aspectRatio=`${first.width}/${first.height}`;$p.append(s);}
+    // rendu à la demande : seules les pages proches de l'écran sont dessinées
+    v.io=new IntersectionObserver(es=>es.forEach(async x=>{const s=x.target;
+      if(!x.isIntersecting){if(s.firstChild&&v.doc.numPages>6){s.firstChild.width=0;s.innerHTML='';delete s.dataset.on;}return;}
+      if(s.dataset.on)return;s.dataset.on='1';
+      try{const c=await Pdf.render(v.doc,+s.dataset.n,Math.min(2600,Math.max(1600,$p.clientWidth*devicePixelRatio*1.6)));
+        if(view!==v||!s.dataset.on)return;
+        s.style.aspectRatio=`${c.width}/${c.height}`;s.replaceChildren(c);}
+      catch(e){delete s.dataset.on;if(view===v)s.textContent="Cette page ne s'affiche pas. Utilise le bouton Partager pour l'ouvrir autrement.";}
+    }),{root:$p,rootMargin:'100% 0px'});
+    $p.querySelectorAll('.page').forEach(s=>v.io.observe(s));
+    $('vz').onclick=()=>{
+      const cx=($p.scrollLeft+$p.clientWidth/2)/$p.scrollWidth,cy=($p.scrollTop+$p.clientHeight/2)/$p.scrollHeight;
+      v.zoom=v.zoom>=2.4?1:v.zoom>=1.6?2.4:1.6;$p.style.setProperty('--z',v.zoom);
+      $p.scrollLeft=cx*$p.scrollWidth-$p.clientWidth/2;$p.scrollTop=cy*$p.scrollHeight-$p.clientHeight/2;};
+  }catch(e){if(view===v)$p.innerHTML=`<p class="loading">${esc(e.friendly||"Ce PDF ne s'affiche pas ici. Utilise le bouton Partager pour l'ouvrir autrement.")}</p>`;}
+}
+function closeViewer(){
+  if(!view)return;const v=view;view=null;
+  if(v.io)v.io.disconnect();if(v.doc)v.doc.destroy();if(wake){wake.release().catch(()=>{});wake=null;}
+  $viewer.hidden=true;$viewer.innerHTML='';document.documentElement.classList.remove('lock');$app.inert=false;
+}
+window.addEventListener('popstate',closeViewer);
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&view)history.back();});
+async function sharePdf(d,buf){
+  const file=new File([buf],d.name.replace(/[\\/:*?"<>|]/g,' ').trim()+'.pdf',{type:'application/pdf'});
+  if((isIOS||/Android/.test(navigator.userAgent))&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});}catch(_){}return;}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+
+/* ---------- démarrage ---------- */
+async function onSession(s){
+  session=s;
+  if(s){
+    if(uid!==s.user.id){await lock(async()=>{if(uid)await wipe();uid=s.user.id;await Store.setUid(uid);});}
+    if(screen!=='home')renderHome();
+    sync();return;
+  }
+  const token=localStorage.getItem(TOKEN_KEY);
+  if(token){ // jeton présent mais non rafraîchi : pas de réseau
+    online=false;
+    if(uid)renderHome();else{screen='wait';$app.innerHTML=`<section class="login">${mark}<p>Pas de réseau. Ouvre EventPDF une première fois avec du réseau pour copier tes PDF ici.</p></section>`;}
+    return;
+  }
+  // déconnecté. App installée : téléphone personnel, on garde les PDF lisibles.
+  // Navigateur (ordi, partagé peut-être) : se déconnecter du Portail efface aussi les copies.
+  if(uid&&standalone){if(screen!=='login')renderHome();return;}
+  if(uid)await lock(wipe);
+  if(screen!=='login')renderLogin();
+}
+async function resume(){
+  if(!navigator.onLine){online=false;paintStatus();return;}
+  const{data}=await sb.auth.getSession();
+  if(data.session){session=data.session;sync();}else paintStatus();
+}
+
+async function offlineShell(){
+  if(!('serviceWorker'in navigator))return;
+  try{
+    await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    shell=!!(await caches.match(new URL('./',document.baseURI).href));
+    paintStatus();
+    if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist();
+  }catch(_){}
+}
+
+(async()=>{
+  try{uid=(await Store.uid())||null;}catch(_){}
+  if(uid&&(standalone||localStorage.getItem(TOKEN_KEY))){
+    online=navigator.onLine;await loadLocal();renderHome();
+  }
+  offlineShell();
+  let last='';
+  sb.auth.onAuthStateChange((ev,s)=>{
+    // un simple renouvellement de jeton ne relance pas de synchro
+    const k=s?s.user.id:'none';
+    if(s&&k===last){session=s;return;}
+    last=k;setTimeout(()=>onSession(s),0); // pas d'appel Supabase dans ce callback
+  });
+  window.addEventListener('online',resume);
+  window.addEventListener('offline',()=>{online=false;paintStatus();});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;
+    if(view)keepAwake();
+    if(screen==='home'&&!$sheet.open){if(!view)renderHome();resume();}});
+})();
+})();
