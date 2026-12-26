@@ -26,13 +26,14 @@ const P={
   file:'<path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v5h5"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',close:'<path d="M6 6l12 12M18 6 6 18"/>',
   share:'<path d="M12 15V4M8 7.500 12 3.500l4 4M6 11H5v9h14v-9h-1"/>',zoom:'<circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.200-4.200M11 8.500v5M8.500 11h5"/>',
+  bin:'<path d="M4.5 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5"/>',
   user:'<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20c.8-3.600 3.500-5.500 7-5.500s6.200 1.900 7 5.500"/>',check:'<path d="m5 12.500 4.500 4.500L19 7.500"/>',cloud:'<path d="M7 18.500a4 4 0 0 1-.500-7.970A5.500 5.500 0 0 1 17.200 9.600 4.500 4.500 0 0 1 17 18.500Z"/>'
 };
 const ico=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 const TYPES={billet:['Billet','ticket'],carte_cadeau:['Carte cadeau','gift'],autre:['Autre','file']};
 const mark=`<div class="mark"><i>${ico('ticket')}</i><h1>EventPDF</h1></div>`;
 
-let docs=[],thumbs={},paths={},uid=null,session=null,online=true,syncing=false,shell=false,screen='',apps=new Set();
+let docs=[],trash=[],thumbs={},paths={},uid=null,session=null,online=true,syncing=false,shell=false,screen='',apps=new Set();
 
 /* ---------- dates ---------- */
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -81,13 +82,13 @@ async function saveFile(d,buf,thumb){
   thumbs[d.id]=thumb;paths[d.id]=d.file_path;
 }
 async function forget(id){await Store.remove(id);docs=docs.filter(d=>d.id!==id);delete thumbs[id];delete paths[id];}
-async function wipe(){await Store.wipe();docs=[];thumbs={};paths={};uid=null;apps=new Set();}
+async function wipe(){await Store.wipe();docs=[];trash=[];thumbs={};paths={};uid=null;apps=new Set();}
 
 // une opération à la fois : une synchro ne doit pas croiser un ajout ou une suppression
 let chain=Promise.resolve();
 const lock=fn=>{const p=chain.then(fn);chain=p.catch(()=>{});return p;};
 
-const COLS='id,slot,name,type,expires_on,file_path,file_size,created_at';
+const COLS='id,slot,name,type,expires_on,file_path,file_size,created_at,deleted_at';
 function sync(){return lock(async()=>{
   if(!session||!uid)return;
   const who=uid;syncing=true;paintStatus();
@@ -99,10 +100,12 @@ function sync(){return lock(async()=>{
     const r=await sb.from('ep_documents').select(COLS);if(r.error)throw r.error;
     if(who!==uid)return;
     online=true;keepPush();
-    const ids=new Set(r.data.map(d=>d.id));
+    const live=r.data.filter(d=>!d.deleted_at);
+    trash=r.data.filter(d=>d.deleted_at&&Date.now()-new Date(d.deleted_at)<KEEP_DAYS*864e5).sort(byDeleted);
+    const ids=new Set(live.map(d=>d.id));
     for(const d of docs.slice())if(!ids.has(d.id))await forget(d.id);
-    for(const d of r.data)await Store.putDoc(d);
-    docs=r.data;renderHome();
+    for(const d of live)await Store.putDoc(d);
+    docs=live;renderHome();
     for(const d of docs.slice()){
       if(hasFile(d))continue;
       const f=await sb.storage.from(BUCKET).download(d.file_path);if(f.error)throw f.error;
@@ -118,7 +121,7 @@ function sync(){return lock(async()=>{
 /* ---------- copie automatique (notifications push) ----------
    Un PDF ajouté ailleurs réveille cet appareil, qui le télécharge aussitôt (sw.js). */
 const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window&&(!isIOS||standalone);
-let pushOn=false;
+let pushFail=false,checked='';
 const LATER='eventpdf-push-plus-tard';
 async function callPush(body){const{data,error}=await sb.functions.invoke('eventpdf-push',{body});if(error)throw error;return data;}
 async function currentSub(){try{const r=await navigator.serviceWorker.getRegistration();return r&&r.pushManager?await r.pushManager.getSubscription():null;}catch(_){return null;}}
@@ -131,25 +134,23 @@ async function subscribe(){
     const raw=atob(key.replace(/-/g,'+').replace(/_/g,'/'));
     s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw,c=>c.charCodeAt(0))});
   }
-  await callPush({action:'subscribe',sub:s.toJSON()});pushOn=true;return s;
+  await callPush({action:'subscribe',sub:s.toJSON()});pushFail=false;return s;
 }
 async function enablePush(){
   // en premier : iOS n'affiche la demande que dans la foulée du toucher
   const p=await Notification.requestPermission();
   if(p!=='granted'){renderHome();return toast('Autorisation refusée : la copie automatique reste désactivée.');}
   try{const s=await subscribe();const r=await callPush({action:'test',endpoint:s.endpoint});toast(r.sent?'Activé : une notification de test arrive.':"Activé, mais l'envoi de test a échoué.");}
-  catch(e){toast(isNet(e)?'Pas de réseau : réessaie une fois connecté.':'Activation impossible : '+(e.message||e));}
+  catch(e){pushFail=true;toast(isNet(e)?'Pas de réseau : réessaie une fois connecté.':'Activation impossible : '+(e.message||e));}
   renderHome();
 }
 async function pushOff(){
-  const s=canPush&&await currentSub();pushOn=false;if(!s)return;
+  const s=canPush&&await currentSub();checked='';if(!s)return;
   await callPush({action:'unsubscribe',endpoint:s.endpoint}).catch(()=>{});await s.unsubscribe().catch(()=>{});
 }
-const OFF='eventpdf-push-coupe';
-let checked='';
 function keepPush(){ // une fois par lancement : iOS peut changer l'adresse de l'appareil
-  if(!canPush||!session||checked===uid||Notification.permission!=='granted'||localStorage.getItem(OFF))return;
-  checked=uid;subscribe().then(()=>{if(screen==='home')renderHome();}).catch(()=>{checked='';});
+  if(!canPush||!session||checked===uid||Notification.permission!=='granted')return;
+  checked=uid;subscribe().then(()=>{if(screen==='home')renderHome();}).catch(e=>{checked='';pushFail=!isNet(e);});
 }
 // prévient les autres appareils ; un échec ici n'annule jamais l'ajout
 async function announce(id){
@@ -186,10 +187,12 @@ function renderHome(){
     ${isIOS&&!standalone?`<div class="banner"><p><b>Pour l'ouvrir sans réseau :</b> dans Safari, touche Partager puis « Sur l'écran d'accueil », et ouvre EventPDF depuis cette icône.</p></div>`:''}
     ${canPush&&standalone&&session&&Notification.permission==='default'&&!localStorage.getItem(LATER)?`<div class="banner"><p><b>Copie automatique :</b> un PDF ajouté depuis ton ordi arrive ici tout seul, même app fermée. Une notification te prévient à chaque fois.</p><div class="two"><button class="btn" id="pLater">Plus tard</button><button class="btn main" id="pOn">Activer</button></div></div>`:''}
     <div class="grid">${list.map(card).join('')}${slots}</div>
-    ${free<=0?`<p class="note">Tes 6 places sont prises. Supprime ${past?'un PDF expiré':'un PDF'} pour en ajouter un autre.</p>`:''}`;
+    ${free<=0?`<p class="note">Tes 6 places sont prises. Supprime ${past?'un PDF expiré':'un PDF'} pour en ajouter un autre.</p>`:''}
+    ${trash.length?`<button class="bin" id="bin">${ico('bin')}Corbeille (${trash.length})</button>`:''}`;
   paintStatus();
   $('acct').onclick=openAccount;
   if($('pOn')){$('pOn').onclick=enablePush;$('pLater').onclick=()=>{localStorage.setItem(LATER,'1');renderHome();};}
+  if($('bin'))$('bin').onclick=()=>openTrash();
   if($('relog'))$('relog').onclick=()=>renderLogin();
   $app.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openForm());
   $app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openForm(docs.find(d=>d.id===b.dataset.edit)));
@@ -237,14 +240,10 @@ function openAccount(){
   showSheet(`${sheetHead('Mon compte')}
     ${session?`<p class="muted">${esc(session.user.email)}</p>`:''}
     ${apps.size-(apps.has('admin')?1:0)>1?'<a class="btn" href="/portail/">Ouvrir le Portail</a>':''}
-    ${!canPush||!session?'':Notification.permission==='denied'?'<p class="muted small">Copie automatique bloquée : autorise les notifications d\'EventPDF dans les réglages de cet appareil.</p>':`<button class="btn" id="push">${pushOn?'Couper':'Activer'} la copie automatique</button>`}
-    <button class="btn" id="resync">Synchroniser maintenant</button>
+    ${!canPush||!session?'':Notification.permission==='denied'?'<p class="muted small">Copie automatique bloquée : autorise les notifications d\'EventPDF dans les réglages de cet appareil.</p>':Notification.permission==='granted'&&!pushFail?`<p class="state">${ico('check')}Copie automatique active sur cet appareil</p>`:'<button class="btn" id="push">Activer la copie automatique</button>'}
     <button class="btn danger" id="out">Se déconnecter</button>
     <p class="muted small">Se déconnecter efface les copies de cet appareil. Tes PDF restent enregistrés sur ton compte.</p>`);
-  if($('push'))$('push').onclick=async()=>{$sheet.close();
-    if(pushOn){localStorage.setItem(OFF,'1');await pushOff();toast('Copie automatique coupée sur cet appareil.');}
-    else{localStorage.removeItem(OFF);enablePush();}};
-  $('resync').onclick=()=>{$sheet.close();resume();};
+  if($('push'))$('push').onclick=()=>{$sheet.close();enablePush();};
   $('out').onclick=()=>{$sheet.close();logout();};
 }
 
@@ -261,7 +260,7 @@ function openForm(d){
       <p class="err" id="ferr" role="alert" hidden></p>
       <button class="btn main" id="save">${d?'Enregistrer':'Ajouter'}</button>
     </form>
-    ${d?`<div class="del"><button class="btn danger" id="del" type="button">Supprimer</button></div>`:''}`);
+    ${d?`<div class="del"><button class="btn danger" id="del" type="button">Mettre à la corbeille</button></div>`:''}`);
   const bad=m=>{$('ferr').textContent=m;$('ferr').hidden=!m;};
   $('file').onchange=()=>{const f=$('file').files[0];if(!f)return;picked=f;bad('');
     $('fileTxt').innerHTML=`${ico('check')}<b>${esc(f.name)}</b><small>${f.size<1048576?Math.max(1,Math.round(f.size/1024))+' Ko':(f.size/1048576).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Mo'}</small>`;
@@ -280,19 +279,45 @@ function openForm(d){
     catch(x){busy(b,false,d?'Enregistrer':'Ajouter');bad(x.friendly||errMsg(x));}
     renderHome();
   };
-  if(d)$('del').onclick=()=>{
-    const box=$sheet.querySelector('.del');
-    box.innerHTML=`<p>Supprimer définitivement « ${esc(d.name)} » de tous tes appareils ?</p><div class="two"><button class="btn" id="no" type="button">Annuler</button><button class="btn danger solid" id="yes" type="button">Supprimer</button></div>`;
-    box.scrollIntoView({block:'end'});
-    $('no').onclick=()=>openForm(d);
-    $('yes').onclick=async()=>{const b=$('yes');busy(b,true,'Suppression…');
-      try{await lock(()=>del(d));delete $sheet.dataset.busy;$sheet.close();toast('PDF supprimé.');}
-      catch(x){busy(b,false,'Supprimer');bad(errMsg(x));}
-      renderHome();};
-  };
+  if(d)$('del').onclick=async()=>{const b=$('del');busy(b,true,'Suppression…');
+    try{await lock(()=>trashDoc(d));delete $sheet.dataset.busy;$sheet.close();toast('Mis à la corbeille pour 30 jours.');}
+    catch(x){busy(b,false,'Mettre à la corbeille');bad(errMsg(x));}
+    renderHome();};
+}
+
+/* ---------- corbeille ----------
+   30 jours, puis effacement par le serveur (eventpdf-purge). Demande du réseau : pas de copie locale. */
+const KEEP_DAYS=30;
+const purgeIn=d=>Math.max(0,KEEP_DAYS-Math.floor((Date.now()-new Date(d.deleted_at))/864e5));
+function openTrash(msg){
+  const full=docs.length>=MAX;
+  showSheet(`${sheetHead('Corbeille')}
+    <p class="muted small">Chaque PDF est effacé définitivement 30 jours après sa suppression.</p>
+    ${full&&trash.length?'<p class="err">Tes 6 places sont prises : supprime un PDF pour pouvoir en restaurer un.</p>':''}
+    ${msg?`<p class="err" role="alert">${esc(msg)}</p>`:''}
+    ${trash.length?`<ul class="trash">${trash.map(d=>{const[tl,ti]=TYPES[d.type]||TYPES.autre,n=purgeIn(d);return `<li class="t-${esc(d.type)}">
+      <div class="ti">${ico(ti)}<div><b>${esc(d.name)}</b><small>${tl}, ${daysLeft(d.expires_on)<0?'expiré le':'expire le'} ${esc(fDate(d.expires_on))}</small><small>${n<1?"Effacé aujourd'hui":n===1?'Effacé demain':`Effacé dans ${n} jours`}</small></div></div>
+      <div class="two" data-acts="${esc(d.id)}"><button class="btn" data-restore="${esc(d.id)}" ${full?'disabled':''}>Restaurer</button><button class="btn danger" data-ask="${esc(d.id)}">Effacer</button></div></li>`;}).join('')}</ul>`:'<p>La corbeille est vide.</p>'}`);
+  const run=async(b,t,fn,done)=>{$sheet.querySelectorAll('.trash button').forEach(x=>{x.disabled=true;});b.textContent=t;$sheet.dataset.busy='1';let m='';
+    try{await lock(fn);toast(done);}catch(x){m=x.friendly||errMsg(x);}
+    delete $sheet.dataset.busy;renderHome();
+    if(!$sheet.open)return;
+    if(!m&&!trash.length)$sheet.close();else openTrash(m);};
+  $sheet.querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>{const d=trash.find(x=>x.id===b.dataset.restore);
+    run(b,'Restauration…',()=>restoreDoc(d),'PDF restauré.').then(()=>{if(docs.some(x=>x.id===d.id)){sync();announce(d.id);}});});
+  $sheet.querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>{const d=trash.find(x=>x.id===b.dataset.ask),box=b.parentNode;
+    box.innerHTML='<button class="btn" data-no>Annuler</button><button class="btn danger solid" data-yes>Effacer pour toujours</button>';
+    box.querySelector('[data-no]').onclick=()=>openTrash();
+    box.querySelector('[data-yes]').onclick=e=>run(e.currentTarget,'Effacement…',()=>eraseDoc(d),'PDF effacé définitivement.');});
 }
 const friendly=m=>Object.assign(new Error(m),{friendly:m});
 
+async function freeSlot(){
+  const cur=await sb.from('ep_documents').select('slot');if(cur.error)throw cur.error;
+  const used=new Set(cur.data.map(x=>x.slot)),slot=[1,2,3,4,5,6].find(n=>!used.has(n));
+  if(!slot)throw friendly('Tes 6 places sont déjà prises.');
+  return slot;
+}
 async function save(d,meta,file){
   let buf=null,th='',path=null;
   if(file){
@@ -308,9 +333,7 @@ async function save(d,meta,file){
   try{
     if(d){r=await sb.from('ep_documents').update(row).eq('id',d.id).select(COLS).single();}
     else{
-      const cur=await sb.from('ep_documents').select('slot');if(cur.error)throw cur.error;
-      const used=new Set(cur.data.map(x=>x.slot)),slot=[1,2,3,4,5,6].find(n=>!used.has(n));
-      if(!slot)throw friendly('Tes 6 places sont déjà prises.');
+      const slot=await freeSlot();
       r=await sb.from('ep_documents').insert({...row,slot}).select(COLS).single();
     }
     if(r.error)throw r.error;
@@ -323,10 +346,20 @@ async function save(d,meta,file){
   }
   return r.data.id;
 }
-async function del(d){
+const byDeleted=(a,b)=>b.deleted_at.localeCompare(a.deleted_at);
+async function trashDoc(d){
+  const r=await sb.from('ep_documents').update({deleted_at:new Date().toISOString()}).eq('id',d.id).select(COLS).single();if(r.error)throw r.error;
+  await forget(d.id);trash=trash.filter(x=>x.id!==d.id).concat(r.data).sort(byDeleted);
+}
+async function restoreDoc(d){
+  const slot=await freeSlot();
+  const r=await sb.from('ep_documents').update({deleted_at:null,slot}).eq('id',d.id).select(COLS).single();if(r.error)throw r.error;
+  trash=trash.filter(x=>x.id!==d.id);await Store.putDoc(r.data);docs=docs.filter(x=>x.id!==d.id).concat(r.data);
+}
+async function eraseDoc(d){
+  const f=await sb.storage.from(BUCKET).remove([d.file_path]);if(f.error)throw f.error;
   const r=await sb.from('ep_documents').delete().eq('id',d.id);if(r.error)throw r.error;
-  await sb.storage.from(BUCKET).remove([d.file_path]).catch(()=>{});
-  await forget(d.id);
+  trash=trash.filter(x=>x.id!==d.id);
 }
 
 /* ---------- lecture plein écran ---------- */
