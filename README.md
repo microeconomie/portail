@@ -27,3 +27,22 @@ Le baromètre de best-notif, réservé au compte du portail. Les veilles du dép
 envoient la base dans Supabase (`bn_base`, via `bn_push` et le secret `BN_TOKEN`) et y lisent les
 thématiques posées à la main depuis cette page (`bn_themes`). Schéma : `sql/001_portail.sql` du dépôt
 best-notif.
+
+## EventPDF (`eventpdf/`)
+
+6 PDF temporaires au plus par compte (billets, cartes cadeaux, autres), lisibles sans réseau :
+https://microeconomie.github.io/portail/eventpdf/
+
+- **Hors connexion** : `sw.js` met toute l'app en cache, `store.js` garde les PDF dans IndexedDB. L'app affiche
+  d'abord les copies de l'appareil, puis synchronise. Ni l'absence de réseau ni une session expirée ne doivent
+  empêcher d'ouvrir un PDF. Aucune ressource externe (polices et bibliothèques dans `vendor/`).
+- **iPhone** : l'installer depuis Safari (« Sur l'écran d'accueil »). Son stockage est distinct de celui de
+  Safari et du Portail : s'y connecter une fois, avec du réseau, depuis l'icône EventPDF.
+- **À chaque modification d'un fichier de `eventpdf/`** : augmenter `VERSION` dans `sw.js`, et ajouter tout nouveau
+  fichier à sa liste `FILES`. Les appareils prennent la nouvelle version à l'ouverture suivante.
+- **Déconnexion** : efface les copies de l'appareil. Dans un navigateur, se déconnecter du Portail aussi ;
+  dans l'app installée, les PDF restent lisibles et une reconnexion est proposée.
+- **Base** : table `ep_documents` (`slot` de 1 à 6, unique par compte, d'où la limite de 6) et bucket privé
+  `eventpdf-files` (PDF, 10 Mo, un dossier par compte). Schéma : `eventpdf/sql/001_eventpdf.sql`.
+- Un PDF expiré est grisé mais jamais supprimé automatiquement.
+- `vendor/` : pdf.js 4.10.38 (version « legacy »), supabase-js 2, polices Instrument Sans et Bricolage Grotesque.

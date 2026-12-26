@@ -137,7 +137,7 @@ async function renderHome(user){
 
 /* ---------- roue crantée : gestion des accès (admin) ---------- */
 // Ce que contient chaque app pour une personne (texte de confirmation de « Retirer »)
-const UNITS={'aimeri-todo':['tâche','tâches','et ses pièces jointes'],'sport-track':['séance','séances','et tous ses réglages'],'ideel-like':['élément','éléments','(abonnements et budgets) et ses images'],'talks':['thème','thèmes','et sa base Talks']};
+const UNITS={'aimeri-todo':['tâche','tâches','et ses pièces jointes'],'sport-track':['séance','séances','et tous ses réglages'],'ideel-like':['élément','éléments','(abonnements et budgets) et ses images'],'talks':['thème','thèmes','et sa base Talks'],'eventpdf':['PDF','PDF','(fiches et fichiers)']};
 const plural=(n,a)=>{const u=UNITS[a]||['élément','éléments',''];return `${n} ${n>1?u[1]:u[0]}`};
 
 async function openAccess(app,me,flash){
