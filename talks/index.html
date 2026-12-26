@@ -407,7 +407,9 @@
     <p class="bt-note">
       Du jour où les réservations ouvrent à celui où la dernière place part. Les deux bouts
       sont relevés par la veille elle-même, à quelques heures près : aucun organisateur ne
-      publie sa date de mise en vente.
+      publie sa date de mise en vente. En bas, en rouge et sur toute la largeur, les talks
+      qui ne se sont jamais remplis : ils n'ont pas un délai manquant, ils ont un délai qui
+      n'a pas eu lieu.
     </p>
     <div class="bt-chart" data-draw="g_delais" data-source="c_delais">—</div>
   </section>
@@ -811,11 +813,24 @@
   });
   dash.calc('c_delais', {
     inputs: ['talks'], title: 'Délai de remplissage par talk',
-    description: 'Talks dont le délai est mesurable, du plus rapide au plus lent.',
-    fn: (talks) => talks
-      .filter((t) => typeof t.jours_avant_complet === 'number')
-      .map((t) => ({ titre: t.titre, theme: t.theme, intervenant: t.intervenant_affiche, jours: t.jours_avant_complet, parution: t.parution }))
-      .sort((a, b) => a.jours - b.jours),
+    description: 'Talks dont le délai est mesurable, du plus rapide au plus lent, '
+      + 'puis ceux qui ne se sont jamais remplis, au bout de l\'échelle.',
+    fn: (talks) => {
+      const ligne = (t) => ({
+        titre: t.titre, theme: t.theme, intervenant: t.intervenant_affiche,
+        jours: t.jours_avant_complet, parution: t.parution, date: t.date_event,
+        jamais: t.statut === 'jamais complet',
+      });
+      // les mesurés du plus rapide au plus lent, puis les jamais remplis, qui
+      // sont le bout de la même échelle et non une catégorie à part
+      const mesures = talks
+        .filter((t) => typeof t.jours_avant_complet === 'number')
+        .map(ligne).sort((a, b) => a.jours - b.jours);
+      const jamais = talks
+        .filter((t) => t.statut === 'jamais complet')
+        .map(ligne).sort((a, b) => (a.date < b.date ? -1 : 1));
+      return mesures.concat(jamais);
+    },
   });
   dash.calc('c_themes', {
     inputs: ['talks'], title: 'Taux de complet par thématique',
@@ -1149,18 +1164,25 @@
   dash.draw('g_delais', (el) => {
     if (!BT.etat(el, ['c_delais'])) return;
     const l = dash.data('c_delais').data || [];
-    el.setAttribute('data-aria', 'Délai en jours entre la mise en ligne et le complet, par talk');
+    el.setAttribute('data-aria', 'Délai en jours entre la mise en ligne et le complet, par talk, '
+      + 'puis les talks jamais remplis');
+    // un talk jamais rempli n'a pas un délai manquant, il a un délai infini :
+    // sa barre occupe toute la largeur, au bout de la même échelle
+    const plafond = Math.max(1, ...l.filter((d) => !d.jamais).map((d) => d.jours));
     barres(el, {
       lignes: l,
+      maxForce: plafond,
       etiquette: (d) => d.titre,
-      valeur: (d) => d.jours,
-      suffixe: (d) => `${BT.nb(d.jours, 1)} j`,
-      couleur: () => dash.colors[0],
+      valeur: (d) => (d.jamais ? plafond : d.jours),
+      suffixe: (d) => (d.jamais ? '∞' : `${BT.nb(d.jours, 1)} j`),
+      couleur: (d) => (d.jamais ? 'var(--color-bad)' : dash.colors[0]),
       bulle: (d) => [
         bout('b', d.titre, true),
         bout('span', `${d.theme}${d.intervenant ? ` · ${d.intervenant}` : ''}`),
         document.createElement('br'),
-        bout('span', `En ligne le ${BT.jour(d.parution)}, complet ${BT.nb(d.jours, 1)} jours plus tard`),
+        bout('span', d.jamais
+          ? 'Encore des places à midi le jour de sa soirée : jamais rempli, donc aucun délai à compter'
+          : `En ligne le ${BT.jour(d.parution)}, complet ${BT.nb(d.jours, 1)} jours plus tard`),
       ],
     });
   });
