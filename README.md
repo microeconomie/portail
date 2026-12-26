@@ -39,7 +39,7 @@ https://microeconomie.github.io/portail/eventpdf/
 - **iPhone** : l'installer depuis Safari (« Sur l'écran d'accueil »). Son stockage est distinct de celui de
   Safari et du Portail : s'y connecter une fois, avec du réseau, depuis l'icône EventPDF.
 - **À chaque modification d'un fichier de `eventpdf/`** : augmenter `VERSION` dans `sw.js`, et ajouter tout nouveau
-  fichier à sa liste `FILES`. Les appareils prennent la nouvelle version à l'ouverture suivante.
+  fichier à sa liste `FILES`. Une app déjà ouverte se recharge seule quand on y revient.
 - **Déconnexion** : efface les copies de l'appareil. Dans un navigateur, se déconnecter du Portail aussi ;
   dans l'app installée, les PDF restent lisibles et une reconnexion est proposée.
 - **Base** : table `ep_documents` (`slot` de 1 à 6, unique par compte, d'où la limite de 6) et bucket privé

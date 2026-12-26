@@ -153,7 +153,7 @@ function keepPush(){ // une fois par lancement : iOS peut changer l'adresse de l
 }
 // prévient les autres appareils ; un échec ici n'annule jamais l'ajout
 async function announce(id){
-  try{const s=canPush&&await currentSub();const r=await callPush({action:'notify',id,endpoint:s?s.endpoint:null});return r.sent>0;}catch(_){return false;}
+  try{const s=canPush&&await Promise.race([currentSub(),new Promise(k=>setTimeout(k,2000))]);const r=await callPush({action:'notify',id,endpoint:s?s.endpoint:null});return r.sent>0;}catch(_){return false;}
 }
 
 /* ---------- accueil ---------- */
@@ -404,12 +404,21 @@ async function onSession(s){
 async function resume(){
   await refreshLocal();
   if(!navigator.onLine){online=false;paintStatus();return;}
+  if('serviceWorker'in navigator)navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{});
   const{data}=await sb.auth.getSession();
   if(data.session){session=data.session;sync();}else paintStatus();
 }
 
+/* nouvelle version publiée : un onglet resté ouvert se recharge seul, dès qu'on n'est pas en train
+   de lire un PDF, de remplir un formulaire ou de se connecter */
+let stale=false;
+function reloadIfStale(){if(stale&&!view&&!$sheet.open&&screen!=='login'){stale=false;location.reload();}}
+$sheet.addEventListener('close',()=>setTimeout(reloadIfStale,4500));
+window.addEventListener('popstate',()=>setTimeout(reloadIfStale,500));
+
 async function offlineShell(){
   if(!('serviceWorker'in navigator))return;
+  if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{stale=true;reloadIfStale();});
   try{
     await navigator.serviceWorker.register('sw.js');
     await navigator.serviceWorker.ready;
