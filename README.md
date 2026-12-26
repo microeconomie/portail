@@ -30,8 +30,7 @@ best-notif.
 
 ## EventPDF (`eventpdf/`)
 
-30 PDF temporaires au plus par compte, par pages de 6 (billets, preuves de réservation, cartes cadeaux, avoirs,
-autres), filtrables par catégorie et lisibles sans réseau :
+30 PDF temporaires au plus par compte, par pages de 6 (billets, preuves de réservation, cartes cadeaux, avoirs), filtrables par catégorie et lisibles sans réseau :
 https://microeconomie.github.io/portail/eventpdf/
 
 - **Hors connexion** : `sw.js` met toute l'app en cache, `store.js` garde les PDF dans IndexedDB. L'app affiche
@@ -50,6 +49,11 @@ https://microeconomie.github.io/portail/eventpdf/
   envoie un message push aux autres appareils abonnés ; `sw.js` télécharge le PDF app fermée, puis affiche une
   notification (obligatoire sur iOS). Tables `ep_push_subs` et `ep_push_keys` : `eventpdf/sql/002_push.sql`.
   Une restauration déclenche aussi l'envoi. Une suppression ou un changement de nom ou de date ne déclenche pas d'envoi : synchro à l'ouverture.
+- **Gestion de l'avantage** (cartes cadeaux et avoirs) : solde initial en euros ou en unités au nom libre
+  (`benefit_*` dans `ep_documents`), une ligne par déduction dans `ep_uses`. Le solde se lit sans réseau, les
+  déductions en demandent. La base refuse tout dépassement. Calculs et textes : `eventpdf/avantage.js`.
+- **Ajouter une catégorie** : `TYPES` dans `app.js`, une couleur dans `style.css`, la contrainte `ep_documents_type_check`,
+  et `types` dans `avantage.js` si elle a un solde.
 - Un PDF expiré est grisé mais jamais supprimé automatiquement.
 - **Corbeille** : supprimer remplit `deleted_at` et libère la place (`slot` vide). Restaurable 30 jours, puis
   effacé (fichier et fiche) par la fonction `eventpdf-purge`, appelée chaque nuit par pg_cron

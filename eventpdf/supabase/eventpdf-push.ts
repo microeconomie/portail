@@ -92,9 +92,12 @@ Deno.serve(async (req) => {
     if (b.action === "notify") {
       const others = subs.filter((s) => s.endpoint !== b.endpoint);
       if (!others.length) return json({ sent: 0, statuses: [] });
-      const { data: doc, error } = await me.from("ep_documents").select("id,slot,name,type,expires_on,file_path,file_size,created_at").eq("id", b.id).maybeSingle();
+      const { data: row, error } = await me.from("ep_documents").select("id,slot,name,type,expires_on,file_path,file_size,created_at,benefit_kind,benefit_unit,benefit_initial,ep_uses(amount)").eq("id", b.id).maybeSingle();
       if (error) throw error;
-      if (!doc) return json({ error: "PDF introuvable" }, 404);
+      if (!row) return json({ error: "PDF introuvable" }, 404);
+      // message limité à 4 Ko : le total utilisé, pas l'historique
+      const { ep_uses, ...rest } = row;
+      const doc = { ...rest, used: ep_uses.reduce((t: number, u: { amount: number }) => t + Number(u.amount), 0) };
       const { data: l, error: el } = await me.storage.from("eventpdf-files").createSignedUrl(doc.file_path, KEEP);
       if (el) throw el;
       return json(await send(others, { t: "doc", uid, doc, url: l.signedUrl }, doc.id.replaceAll("-", "")));

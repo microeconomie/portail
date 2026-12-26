@@ -7,7 +7,7 @@ const URL_SB='https://rwsfkihoudtfobeiumrx.supabase.co';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ3c2ZraWhvdWR0Zm9iZWl1bXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3OTM2NzQsImV4cCI6MjA5MjM2OTY3NH0._psSFL4bQI8nIoWxb1D9Qpfj3eVq56yV-Z3xUB6s9B4';
 const TOKEN_KEY='sb-rwsfkihoudtfobeiumrx-auth-token'; // clé par défaut, commune à toutes les apps du portail
 const MAX=30,PAGE=6,MAX_SIZE=10485760,BUCKET='eventpdf-files';
-const Store=window.EPStore,Pdf=window.EPPdf;
+const Store=window.EPStore,Pdf=window.EPPdf,W=window.EPWallet;
 // réseau qui traîne (cave, métro) : on abandonne au lieu d'attendre indéfiniment
 const sb=window.supabase.createClient(URL_SB,KEY,{global:{fetch:(u,o={})=>{
   const c=new AbortController(),t=setTimeout(()=>c.abort(),String(u).includes('/storage/')?120000:15000);
@@ -33,7 +33,7 @@ const P={
 };
 const ico=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 // libellé, icône, libellé du filtre
-const TYPES={billet:['Billet','ticket','Billets'],reservation:['Preuve de réservation','calendar','Réservations'],carte_cadeau:['Carte cadeau','gift','Cartes cadeaux'],avoir:["Avoir / bon d'achat",'tag','Avoirs'],autre:['Autre','file','Autres']};
+const TYPES={billet:['Billet','ticket','Billets'],reservation:['Preuve de réservation','calendar','Réservations'],carte_cadeau:['Carte cadeau','gift','Cartes cadeaux'],avoir:["Avoir / bon d'achat",'tag','Avoirs']};
 const mark=`<div class="mark"><i>${ico('ticket')}</i><h1>EventPDF</h1></div>`;
 
 let docs=[],trash=[],thumbs={},paths={},uid=null,session=null,online=true,syncing=false,shell=false,screen='',apps=new Set(),filter='';
@@ -57,6 +57,7 @@ function toast(m){$toast.textContent=m;$toast.hidden=false;clearTimeout(toastT);
 const isNet=e=>!navigator.onLine||/fetch|network|load failed|abort|timed? ?out/i.test((e&&(e.message||e.name))||'');
 function errMsg(e){
   if(isNet(e))return'Pas de réseau : réessaie une fois connecté.';
+  if(e.code==='P0001')return e.message; // refus expliqué par la base (solde insuffisant…)
   if(/maximum allowed size|too large/i.test(e.message||''))return'Ce PDF dépasse 10 Mo.';
   if(e.code==='42501'||/row-level security/i.test(e.message||''))return"Ton compte n'a pas accès à cette action.";
   return'Enregistrement impossible : '+(e.message||e);
@@ -91,7 +92,7 @@ async function wipe(){await Store.wipe();docs=[];trash=[];thumbs={};paths={};uid
 let chain=Promise.resolve();
 const lock=fn=>{const p=chain.then(fn);chain=p.catch(()=>{});return p;};
 
-const COLS='id,slot,name,type,expires_on,file_path,file_size,created_at,deleted_at';
+const COLS='id,slot,name,type,expires_on,file_path,file_size,created_at,deleted_at,benefit_kind,benefit_unit,benefit_initial,ep_uses(id,amount,note,used_on,created_at)';
 function sync(){return lock(async()=>{
   if(!session||!uid)return;
   const who=uid;syncing=true;paintStatus();
@@ -171,17 +172,23 @@ function status(){
 }
 function paintStatus(){const el=$('status');if(!el)return;const s=status();el.className='status '+s.c;el.textContent=s.t;}
 
+// solde, posé sur l'aperçu : ouvre le suivi (ou la configuration s'il n'y en a pas encore)
+function pill(d){
+  if(!W.types.includes(d.type))return'';
+  if(!W.has(d))return`<button class="pill none" data-setup="${esc(d.id)}" aria-label="Suivre le solde de ${esc(d.name)}"><span>Suivre le solde</span></button>`;
+  const r=W.rest(d);
+  return`<button class="pill ${r?'':'none'}" data-wallet="${esc(d.id)}" aria-label="Solde de ${esc(d.name)} : ${esc(W.fmt(d,r))} sur ${esc(W.fmt(d,d.benefit_initial))}"><span>${r?'Reste '+esc(W.fmt(d,r)):'Épuisé'}</span><i style="width:${W.pct(d)}%"></i></button>`;
+}
 function renderHome(){
   screen='home';
   if(filter&&!docs.some(d=>d.type===filter))filter='';
   const all=sorted(),list=filter?all.filter(d=>d.type===filter):all,free=MAX-all.length,past=all.some(d=>daysLeft(d.expires_on)<0);
-  const card=d=>{const e=expiry(d.expires_on),[tl,ti]=TYPES[d.type]||TYPES.autre;
+  const card=d=>{const e=expiry(d.expires_on),[tl,ti]=TYPES[d.type]||TYPES.billet;
     return `<article class="card t-${esc(d.type)} ${e.c==='past'?'is-past':''}">
-      <button class="open" data-open="${esc(d.id)}" aria-label="Ouvrir ${esc(d.name)}">
-        <span class="thumb">${thumbs[d.id]?`<img src="${esc(thumbs[d.id])}" alt="">`:ico(ti)}${hasFile(d)?'':`<em>${ico('cloud')}Pas encore copié</em>`}</span>
-        <span class="stub"><span class="kind">${ico(ti)}${tl}</span><b>${esc(d.name)}</b>
-          <span class="exp ${e.c}"><span>${esc(e.t)}</span><time datetime="${esc(d.expires_on)}">${esc(fDate(d.expires_on))}</time></span></span>
-      </button>
+      <div class="thumb">${thumbs[d.id]?`<img src="${esc(thumbs[d.id])}" alt="">`:ico(ti)}${hasFile(d)?'':`<em>${ico('cloud')}Pas encore copié</em>`}${pill(d)}</div>
+      <div class="stub"><span class="kind">${ico(ti)}${tl}</span><b>${esc(d.name)}</b>
+        <span class="exp ${e.c}"><span>${esc(e.t)}</span><time datetime="${esc(d.expires_on)}">${esc(fDate(d.expires_on))}</time></span></div>
+      <button class="open" data-open="${esc(d.id)}" aria-label="Ouvrir ${esc(d.name)}"></button>
       <button class="more" data-edit="${esc(d.id)}" aria-label="Modifier ou supprimer ${esc(d.name)}">${ico('more')}</button>
     </article>`;};
   // pages de 6 : la dernière est complétée par des places libres ; si tout est plein, une page vide suit
@@ -210,6 +217,8 @@ function renderHome(){
   if($('relog'))$('relog').onclick=()=>renderLogin();
   $app.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openForm());
   $app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openForm(docs.find(d=>d.id===b.dataset.edit)));
+  $app.querySelectorAll('[data-setup]').forEach(b=>b.onclick=()=>openForm(docs.find(d=>d.id===b.dataset.setup),true));
+  $app.querySelectorAll('[data-wallet]').forEach(b=>b.onclick=()=>openWallet(b.dataset.wallet));
   $app.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openViewer(docs.find(d=>d.id===b.dataset.open)));
 }
 
@@ -272,33 +281,55 @@ function openAccount(){
 }
 
 const cleanName=n=>n.replace(/\.pdf$/i,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
-function openForm(d){
+function openForm(d,setup){
   if(!session)return toast(localStorage.getItem(TOKEN_KEY)?'Pas de réseau : tu peux lire tes PDF, pas les modifier.':'Reconnecte-toi pour modifier tes PDF.');
   let picked=null,type=d?d.type:filter||'billet';
+  const spent=d?W.used(d):0,kind=d?d.benefit_kind||(setup?'euro':''):'euro';
   showSheet(`${sheetHead(d?'Modifier':'Ajouter un PDF')}
     <form id="df" novalidate>
       <label class="pick"><input type="file" id="file" accept="application/pdf,.pdf"><span id="fileTxt">${ico('file')}<b>${d?'Remplacer le PDF':'Choisir un PDF'}</b><small>10 Mo maximum</small></span></label>
       <label>Nom<input id="name" maxlength="60" autocomplete="off" value="${esc(d?d.name:'')}" placeholder="Concert, musée, train…"></label>
       <fieldset><legend>Type</legend><div class="seg">${Object.entries(TYPES).map(([k,[l,i]])=>`<label class="t-${k}"><input type="radio" name="type" value="${k}" ${k===type?'checked':''}><span>${ico(i)}${l}</span></label>`).join('')}</div></fieldset>
+      <fieldset class="wallet" id="wl"><legend>Gestion de l'avantage</legend>
+        <div class="seg three">${[['','Sans suivi'],['euro','En euros'],['unit','En unités']].map(([k,l])=>`<label><input type="radio" name="kind" value="${k}" ${k===kind?'checked':''} ${spent&&k!==kind?'disabled':''}><span>${l}</span></label>`).join('')}</div>
+        <label id="wu">Nom de l'unité<input id="unit" maxlength="24" autocomplete="off" autocapitalize="none" value="${esc(d&&d.benefit_unit||'')}" placeholder="séances, cours, ateliers, talks…"></label>
+        <label id="wi"><span id="wit"></span><input id="init" inputmode="decimal" autocomplete="off" value="${d&&d.benefit_initial?esc(String(d.benefit_initial).replace('.',',')):''}"></label>
+        ${spent?`<p class="muted small">Déjà utilisé : ${esc(W.fmt(d,spent))}. Pour changer de type de suivi, annule d'abord les déductions.</p>`:''}
+      </fieldset>
       <label>Date d'expiration<input type="date" id="exp" value="${esc(d?d.expires_on:'')}"></label>
       <p class="err" id="ferr" role="alert" hidden></p>
       <button class="btn main" id="save">${d?'Enregistrer':'Ajouter'}</button>
     </form>
     ${d?`<div class="del"><button class="btn danger" id="del" type="button">Mettre à la corbeille</button></div>`:''}`);
   const bad=m=>{$('ferr').textContent=m;$('ferr').hidden=!m;};
+  const val=n=>$sheet.querySelector(`[name=${n}]:checked`).value;
+  const paintWl=()=>{const k=val('kind');$('wl').hidden=!W.types.includes(val('type'));$('wu').hidden=k!=='unit';$('wi').hidden=!k;
+    $('wit').textContent=k==='unit'?`Nombre ${/^[aeiouyéèêâîôûh]/i.test($('unit').value.trim()||'unités')?"d'":'de '}${W.unit(2,$('unit').value.trim())} au départ`:'Solde initial en euros';
+    $('init').inputMode=k==='unit'?'numeric':'decimal';$('init').placeholder=k==='unit'?'10':'50';};
+  $sheet.querySelectorAll('[name=type],[name=kind]').forEach(x=>x.addEventListener('change',()=>{bad('');paintWl();}));
+  $('unit').oninput=()=>{bad('');paintWl();};$('init').oninput=()=>bad('');paintWl();
+  if(setup)$('wl').scrollIntoView({block:'center'});
   $('file').onchange=()=>{const f=$('file').files[0];if(!f)return;picked=f;bad('');
     $('fileTxt').innerHTML=`${ico('check')}<b>${esc(f.name)}</b><small>${f.size<1048576?Math.max(1,Math.round(f.size/1024))+' Ko':(f.size/1048576).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Mo'}</small>`;
     if(!$('name').value.trim())$('name').value=cleanName(f.name);};
   const busy=(b,on,t)=>{b.disabled=on;b.textContent=t;if(on)$sheet.dataset.busy='1';else delete $sheet.dataset.busy;};
   $('df').onsubmit=async e=>{e.preventDefault();
-    const name=$('name').value.trim(),exp=$('exp').value;type=$sheet.querySelector('[name=type]:checked').value;
+    const name=$('name').value.trim(),exp=$('exp').value;type=val('type');
     if(!d&&!picked)return bad('Choisis un PDF.');
     if(picked&&picked.size>MAX_SIZE)return bad('Ce PDF dépasse 10 Mo.');
     if(!name)return bad('Donne-lui un nom.');
+    const w={benefit_kind:null,benefit_unit:null,benefit_initial:null},k=W.types.includes(type)?val('kind'):'';
+    if(k){
+      if(k==='unit'&&!$('unit').value.trim())return bad("Donne un nom à l'unité : séances, cours, ateliers…");
+      const n=W.parse($('init').value,k);
+      if(!(n>0))return bad(k==='euro'?'Indique le solde initial en euros, ou choisis « Sans suivi ».':'Indique le nombre de départ (un nombre entier), ou choisis « Sans suivi ».');
+      if(n<spent)return bad(`Le solde initial ne peut pas être inférieur à ce qui est déjà utilisé (${W.fmt(d,spent)}).`);
+      Object.assign(w,{benefit_kind:k,benefit_unit:k==='unit'?$('unit').value.trim().replace(/\s+/g,' '):null,benefit_initial:n});
+    }
     if(!exp)return bad("Indique la date d'expiration.");
     if(!d&&daysLeft(exp)<0)return bad('Cette date est déjà passée.');
     bad('');const b=$('save');busy(b,true,'Enregistrement…');
-    try{const id=await lock(()=>save(d,{name,type,expires_on:exp},picked));if(filter&&type!==filter)filter='';const pushed=!!picked&&await announce(id);
+    try{const id=await lock(()=>save(d,{name,type,expires_on:exp,...w},picked));if(filter&&type!==filter)filter='';const pushed=!!picked&&await announce(id);
       delete $sheet.dataset.busy;$sheet.close();toast((d?'Modifications enregistrées':'Ajouté, lisible sans réseau')+(pushed?' et envoyé à tes autres appareils.':'.'));}
     catch(x){busy(b,false,d?'Enregistrer':'Ajouter');bad(x.friendly||errMsg(x));}
     renderHome();
@@ -307,6 +338,56 @@ function openForm(d){
     try{await lock(()=>trashDoc(d));delete $sheet.dataset.busy;$sheet.close();toast('Mis à la corbeille pour 30 jours.');}
     catch(x){busy(b,false,'Mettre à la corbeille');bad(errMsg(x));}
     renderHome();};
+}
+
+/* ---------- suivi du solde ---------- */
+let useId=null; // même identifiant en cas de nouvel essai : une réponse perdue ne déduit pas deux fois
+function openWallet(id,msg,keep){
+  const d=docs.find(x=>x.id===id);if(!d||!W.has(d))return $sheet.close();
+  const r=W.rest(d),eu=d.benefit_kind==='euro',can=!!session,uses=(d.ep_uses||[]).slice().sort((a,b)=>b.used_on.localeCompare(a.used_on)||b.created_at.localeCompare(a.created_at));
+  useId=keep&&useId||crypto.randomUUID();
+  showSheet(`${sheetHead(esc(d.name))}
+    <div class="bal t-${esc(d.type)}"><span>Reste</span><b>${esc(W.fmt(d,r))}</b><span>sur ${esc(W.fmt(d,d.benefit_initial))}</span><div class="track"><i style="width:${W.pct(d)}%"></i></div></div>
+    ${!can?'<p class="muted small">Pas de réseau : tu peux consulter le solde, pas le modifier.</p>':r?`<form id="uf" novalidate>
+      ${eu?'<label>Montant dépensé en euros<input id="amt" inputmode="decimal" autocomplete="off" placeholder="12,50"></label>'
+        :`<fieldset><legend>À déduire</legend><div class="step"><button type="button" class="btn" id="less" aria-label="Moins">−</button><input id="amt" inputmode="numeric" autocomplete="off" value="1" aria-label="Quantité à déduire"><button type="button" class="btn" id="plus" aria-label="Plus">+</button></div></fieldset>`}
+      <div class="two"><label>Date<input type="date" id="uon" value="${iso(new Date())}"></label><label>Note (facultatif)<input id="unote" maxlength="60" autocomplete="off"></label></div>
+      <p class="err" id="uerr" role="alert" ${msg?'':'hidden'}>${esc(msg||'')}</p>
+      <button class="btn main" id="ugo"></button></form>`:`<p>Cet avantage est entièrement utilisé.</p>${msg?`<p class="err" role="alert">${esc(msg)}</p>`:''}`}
+    ${uses.length?`<h3>Historique</h3><ul class="uses">${uses.map(u=>`<li><div><b>− ${esc(W.fmt(d,+u.amount))}</b><small>${esc(fDate(u.used_on))}${u.note?', '+esc(u.note):''}</small></div>${can?`<button class="link" data-undo="${esc(u.id)}" aria-label="Annuler la déduction de ${esc(W.fmt(d,+u.amount))}">Annuler</button>`:''}</li>`).join('')}</ul>`:''}`);
+  const lockUi=on=>{$sheet.querySelectorAll('button,input').forEach(x=>{x.disabled=on;});if(on)$sheet.dataset.busy='1';else delete $sheet.dataset.busy;};
+  const refresh=()=>{renderHome();paintViewBal();};
+  if($('uf')){
+    const amt=$('amt'),bad=m=>{$('uerr').textContent=m;$('uerr').hidden=!m;};
+    const label=()=>{const n=W.parse(amt.value,d.benefit_kind);$('ugo').textContent=n>0?`Déduire ${W.fmt(d,n)}`:eu?'Déclarer la dépense':'Déduire';
+      if(!eu){$('less').disabled=!(n>1);$('plus').disabled=n>=r;}};
+    amt.oninput=()=>{bad('');label();};label();
+    if(!eu){const go=k=>{const n=W.parse(amt.value,'unit')||0;amt.value=Math.min(r,Math.max(1,n+k));bad('');label();};$('less').onclick=()=>go(-1);$('plus').onclick=()=>go(1);}
+    $('uf').onsubmit=async e=>{e.preventDefault();
+      const n=W.parse(amt.value,d.benefit_kind),on=$('uon').value,note=$('unote').value.trim()||null;
+      if(!(n>0))return bad(eu?'Indique un montant, par exemple 12,50.':'Indique un nombre entier.');
+      if(n>r)return bad(`Il ne reste que ${W.fmt(d,r)}.`);
+      if(!on)return bad('Indique la date.');
+      bad('');lockUi(true);$('ugo').textContent='Enregistrement…';
+      try{await lock(()=>addUse(d.id,{id:useId,amount:n,note,used_on:on}));delete $sheet.dataset.busy;refresh();openWallet(id);}
+      catch(x){lockUi(false);label();bad(errMsg(x));if(x.code==='P0001')sync();}
+    };
+  }
+  $sheet.querySelectorAll('[data-undo]').forEach(b=>b.onclick=async()=>{lockUi(true);b.textContent='…';let m='';
+    try{await lock(()=>dropUse(d.id,b.dataset.undo));}catch(x){m=errMsg(x);}
+    delete $sheet.dataset.busy;refresh();openWallet(id,m);});
+}
+async function putUses(id,fn){const d=docs.find(x=>x.id===id);if(!d)return;const n={...d,ep_uses:fn(d.ep_uses||[])};delete n.used;await Store.putDoc(n);docs=docs.map(x=>x.id===id?n:x);}
+async function addUse(doc_id,u){
+  const C='id,amount,note,used_on,created_at';
+  let r=await sb.from('ep_uses').insert({...u,doc_id}).select(C).single();
+  if(r.error&&r.error.code==='23505')r=await sb.from('ep_uses').select(C).eq('id',u.id).single(); // déjà enregistrée au premier essai
+  if(r.error)throw r.error;
+  await putUses(doc_id,l=>l.filter(x=>x.id!==u.id).concat(r.data));
+}
+async function dropUse(doc_id,id){
+  const r=await sb.from('ep_uses').delete().eq('id',id);if(r.error)throw r.error;
+  await putUses(doc_id,l=>l.filter(x=>x.id!==id));
 }
 
 /* ---------- corbeille ----------
@@ -319,7 +400,7 @@ function openTrash(msg){
     <p class="muted small">Chaque PDF est effacé définitivement 30 jours après sa suppression.</p>
     ${full&&trash.length?'<p class="err">Tes 30 places sont prises : supprime un PDF pour pouvoir en restaurer un.</p>':''}
     ${msg?`<p class="err" role="alert">${esc(msg)}</p>`:''}
-    ${trash.length?`<ul class="trash">${trash.map(d=>{const[tl,ti]=TYPES[d.type]||TYPES.autre,n=purgeIn(d);return `<li class="t-${esc(d.type)}">
+    ${trash.length?`<ul class="trash">${trash.map(d=>{const[tl,ti]=TYPES[d.type]||TYPES.billet,n=purgeIn(d);return `<li class="t-${esc(d.type)}">
       <div class="ti">${ico(ti)}<div><b>${esc(d.name)}</b><small>${tl}, ${daysLeft(d.expires_on)<0?'expiré le':'expire le'} ${esc(fDate(d.expires_on))}</small><small>${n<1?"Effacé aujourd'hui":n===1?'Effacé demain':`Effacé dans ${n} jours`}</small></div></div>
       <div class="two" data-acts="${esc(d.id)}"><button class="btn" data-restore="${esc(d.id)}" ${full?'disabled':''}>Restaurer</button><button class="btn danger" data-ask="${esc(d.id)}">Effacer</button></div></li>`;}).join('')}</ul>`:'<p>La corbeille est vide.</p>'}`);
   const run=async(b,t,fn,done)=>{$sheet.querySelectorAll('.trash button').forEach(x=>{x.disabled=true;});b.textContent=t;$sheet.dataset.busy='1';let m='';
@@ -391,7 +472,7 @@ let view=null,wake=null;
 async function keepAwake(){try{wake=await navigator.wakeLock.request('screen');}catch(_){}}
 async function openViewer(d){
   const v=view={d,zoom:1,doc:null,io:null};
-  $viewer.innerHTML=`<div class="bar"><button class="round" id="vx" aria-label="Fermer">${ico('close')}</button><b>${esc(d.name)}</b><button class="round" id="vz" aria-label="Agrandir">${ico('zoom')}</button><button class="round" id="vs" aria-label="Partager ou enregistrer le PDF">${ico('share')}</button></div><div class="pages" id="pages"><p class="loading">Ouverture…</p></div>`;
+  $viewer.innerHTML=`<div class="bar"><button class="round" id="vx" aria-label="Fermer">${ico('close')}</button><b>${esc(d.name)}</b><button class="round" id="vz" aria-label="Agrandir">${ico('zoom')}</button><button class="round" id="vs" aria-label="Partager ou enregistrer le PDF">${ico('share')}</button></div><div class="pages" id="pages"><p class="loading">Ouverture…</p></div><div class="foot" id="foot" hidden></div>`;paintViewBal();
   $viewer.hidden=false;document.documentElement.classList.add('lock');$app.inert=true;
   history.pushState({v:1},'');keepAwake();$('vx').focus();
   $('vx').onclick=()=>history.back();
@@ -425,13 +506,20 @@ async function openViewer(d){
       $p.scrollLeft=cx*$p.scrollWidth-$p.clientWidth/2;$p.scrollTop=cy*$p.scrollHeight-$p.clientHeight/2;};
   }catch(e){if(view===v)$p.innerHTML=`<p class="loading">${esc(e.friendly||"Ce PDF ne s'affiche pas ici. Utilise le bouton Partager pour l'ouvrir autrement.")}</p>`;}
 }
+// solde sous le PDF : en caisse, on montre la carte puis on déduit
+function paintViewBal(){
+  if(!view||!$('foot'))return;const d=docs.find(x=>x.id===view.d.id);
+  $('foot').hidden=!d||!W.has(d);if($('foot').hidden)return;
+  const r=W.rest(d);$('foot').innerHTML=`<span>${r?'Reste <b>'+esc(W.fmt(d,r))+'</b>':'<b>Épuisé</b>'}</span><button id="vd">${r?'Déduire':'Voir le suivi'}</button>`;
+  $('vd').onclick=()=>openWallet(d.id);
+}
 function closeViewer(){
   if(!view)return;const v=view;view=null;
   if(v.io)v.io.disconnect();if(v.doc)v.doc.destroy();if(wake){wake.release().catch(()=>{});wake=null;}
   $viewer.hidden=true;$viewer.innerHTML='';document.documentElement.classList.remove('lock');$app.inert=false;
 }
 window.addEventListener('popstate',closeViewer);
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&view)history.back();});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&view&&!$sheet.open)history.back();});
 async function sharePdf(d,buf){
   const file=new File([buf],d.name.replace(/[\\/:*?"<>|]/g,' ').trim()+'.pdf',{type:'application/pdf'});
   if((isIOS||/Android/.test(navigator.userAgent))&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});}catch(_){}return;}
