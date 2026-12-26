@@ -48,6 +48,9 @@ https://microeconomie.github.io/portail/eventpdf/
   (source : `eventpdf/supabase/eventpdf-push.ts`, déployée avec `verify_jwt` désactivé, identité vérifiée dans le code). Elle
   envoie un message push aux autres appareils abonnés ; `sw.js` télécharge le PDF app fermée, puis affiche une
   notification (obligatoire sur iOS). Tables `ep_push_subs` et `ep_push_keys` : `eventpdf/sql/002_push.sql`.
-  Une suppression ou un changement de nom ou de date ne déclenche pas d'envoi : synchro à l'ouverture.
+  Une restauration déclenche aussi l'envoi. Une suppression ou un changement de nom ou de date ne déclenche pas d'envoi : synchro à l'ouverture.
 - Un PDF expiré est grisé mais jamais supprimé automatiquement.
+- **Corbeille** : supprimer remplit `deleted_at` et libère la place (`slot` vide). Restaurable 30 jours, puis
+  effacé (fichier et fiche) par la fonction `eventpdf-purge`, appelée chaque nuit par pg_cron
+  (`eventpdf/sql/003_corbeille.sql`, source `eventpdf/supabase/eventpdf-purge.ts`, `verify_jwt` désactivé).
 - `vendor/` : pdf.js 4.10.38 (version « legacy »), supabase-js 2, polices Instrument Sans et Bricolage Grotesque.
