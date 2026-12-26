@@ -44,5 +44,10 @@ https://microeconomie.github.io/portail/eventpdf/
   dans l'app installée, les PDF restent lisibles et une reconnexion est proposée.
 - **Base** : table `ep_documents` (`slot` de 1 à 6, unique par compte, d'où la limite de 6) et bucket privé
   `eventpdf-files` (PDF, 10 Mo, un dossier par compte). Schéma : `eventpdf/sql/001_eventpdf.sql`.
+- **Copie automatique** : après un ajout ou un remplacement, l'app appelle la fonction Supabase `eventpdf-push`
+  (source : `eventpdf/supabase/eventpdf-push.ts`, déployée avec `verify_jwt` désactivé, identité vérifiée dans le code). Elle
+  envoie un message push aux autres appareils abonnés ; `sw.js` télécharge le PDF app fermée, puis affiche une
+  notification (obligatoire sur iOS). Tables `ep_push_subs` et `ep_push_keys` : `eventpdf/sql/002_push.sql`.
+  Une suppression ou un changement de nom ou de date ne déclenche pas d'envoi : synchro à l'ouverture.
 - Un PDF expiré est grisé mais jamais supprimé automatiquement.
 - `vendor/` : pdf.js 4.10.38 (version « legacy »), supabase-js 2, polices Instrument Sans et Bricolage Grotesque.

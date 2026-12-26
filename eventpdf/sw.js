@@ -1,7 +1,8 @@
 /* EventPDF : met toute l'app en cache pour qu'elle s'ouvre sans réseau.
    Les PDF, eux, sont dans IndexedDB (store.js).
    À CHAQUE modification d'un fichier de l'app : augmenter VERSION, sinon les appareils gardent l'ancienne. */
-const VERSION='1';
+importScripts('store.js');
+const VERSION='2';
 const CACHE='eventpdf-'+VERSION;
 const FILES=['./','manifest.json','style.css','store.js','pdf.js','app.js',
   'vendor/supabase.js','vendor/pdf.min.mjs','vendor/pdf.worker.min.mjs',
@@ -24,5 +25,41 @@ self.addEventListener('fetch',e=>{
     const c=await caches.open(CACHE);
     const hit=r.mode==='navigate'?await c.match('./'):await c.match(r,{ignoreSearch:true});
     return hit||fetch(r);
+  })());
+});
+
+/* ---------- PDF ajouté depuis un autre appareil ----------
+   Le message contient la fiche et un lien temporaire (fonction Supabase eventpdf-push) : on copie le PDF ici,
+   app fermée. iOS exige une notification visible à chaque message, sinon il coupe l'autorisation. */
+const ping=async m=>{for(const c of await self.clients.matchAll({type:'window',includeUncontrolled:true}))if(c.url.startsWith(self.registration.scope))c.postMessage(m);};
+async function receive(m){
+  if(!m||m.t!=='doc')return{title:'EventPDF',body:'Copie automatique activée sur cet appareil.'};
+  const d=m.doc,o={title:d.name,tag:d.id,data:{id:d.id}};
+  try{
+    if(await EPStore.uid()!==m.uid)return{title:'EventPDF',body:'Connecte-toi pour retrouver tes PDF.'};
+    const had=await EPStore.file(d.id);
+    if(!had||had.path!==d.file_path){
+      const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+      try{
+        const r=await fetch(m.url,{signal:c.signal});if(!r.ok)throw new Error(r.status);
+        const buf=await r.arrayBuffer();
+        if(await EPStore.uid()!==m.uid)throw new Error('compte');
+        await EPStore.putFile({id:d.id,path:d.file_path,buf,thumb:''}); // aperçu fabriqué à l'ouverture de l'app
+      }finally{clearTimeout(t);}
+    }
+    await EPStore.putDoc(d);await ping({t:'local'});
+    return{...o,body:'Copié sur cet appareil, lisible sans réseau.'};
+  }catch(_){return{...o,body:'Nouveau PDF. Ouvre EventPDF avec du réseau pour le copier ici.'};}
+}
+self.addEventListener('push',e=>{
+  let m=null;try{m=e.data.json();}catch(_){}
+  e.waitUntil(receive(m).then(n=>self.registration.showNotification(n.title,{body:n.body,tag:n.tag,data:n.data,icon:'assets/icon-192.png',lang:'fr'})));
+});
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();const id=e.notification.data&&e.notification.data.id;
+  e.waitUntil((async()=>{
+    const c=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).find(x=>x.url.startsWith(self.registration.scope));
+    if(c){await c.focus();if(id)c.postMessage({t:'open',id});}
+    else await self.clients.openWindow(self.registration.scope+(id?'?doc='+id:''));
   })());
 });
