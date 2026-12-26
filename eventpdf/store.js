@@ -2,7 +2,8 @@
    docs  : fiche de chaque PDF (nom, type, date…)
    files : le PDF lui-même (ArrayBuffer, plus fiable que Blob dans Safari) et sa vignette
    kv    : uid = compte propriétaire des copies */
-window.EPStore=(function(){
+/* aussi chargé par sw.js, où window n'existe pas */
+self.EPStore=(function(){
 let dbp=null;
 function open(){
   if(dbp)return dbp;

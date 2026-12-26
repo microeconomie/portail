@@ -61,9 +61,21 @@ function errMsg(e){
 /* ---------- copies locales ---------- */
 const hasFile=d=>paths[d.id]===d.file_path;
 async function loadLocal(){
-  docs=(await Store.docs())||[];thumbs={};paths={};
-  for(const d of docs){const f=await Store.file(d.id);if(f){thumbs[d.id]=f.thumb;paths[d.id]=f.path;}}
+  const l=(await Store.docs())||[],th={},pa={};
+  for(const d of l){const f=await Store.file(d.id);if(f){th[d.id]=f.thumb;pa[d.id]=f.path;}}
+  docs=l;thumbs=th;paths=pa;
 }
+// relit les copies : un PDF a pu être reçu en arrière-plan (sw.js), sans aperçu
+const noThumb=new Set();
+const refreshLocal=()=>lock(async()=>{
+  if(!uid)return;
+  await loadLocal();if(screen==='home')renderHome();
+  for(const d of docs.slice()){
+    if(!hasFile(d)||thumbs[d.id]||noThumb.has(d.file_path))continue;
+    noThumb.add(d.file_path);
+    try{const f=await Store.file(d.id);await saveFile({id:d.id,file_path:f.path},f.buf,await Pdf.thumb(f.buf));if(screen==='home')renderHome();}catch(_){}
+  }
+});
 async function saveFile(d,buf,thumb){
   await Store.putFile({id:d.id,path:d.file_path,buf,thumb});
   thumbs[d.id]=thumb;paths[d.id]=d.file_path;
@@ -86,7 +98,7 @@ function sync(){return lock(async()=>{
     if(!apps.has('eventpdf')){await wipe();renderDenied();return;}
     const r=await sb.from('ep_documents').select(COLS);if(r.error)throw r.error;
     if(who!==uid)return;
-    online=true;
+    online=true;keepPush();
     const ids=new Set(r.data.map(d=>d.id));
     for(const d of docs.slice())if(!ids.has(d.id))await forget(d.id);
     for(const d of r.data)await Store.putDoc(d);
@@ -102,6 +114,47 @@ function sync(){return lock(async()=>{
   }catch(e){if(isNet(e))online=false;else toast('Synchronisation impossible : '+(e.message||e));}
   finally{syncing=false;if(screen==='home')renderHome();}
 });}
+
+/* ---------- copie automatique (notifications push) ----------
+   Un PDF ajouté ailleurs réveille cet appareil, qui le télécharge aussitôt (sw.js). */
+const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window&&(!isIOS||standalone);
+let pushOn=false;
+const LATER='eventpdf-push-plus-tard';
+async function callPush(body){const{data,error}=await sb.functions.invoke('eventpdf-push',{body});if(error)throw error;return data;}
+async function currentSub(){try{const r=await navigator.serviceWorker.getRegistration();return r&&r.pushManager?await r.pushManager.getSubscription():null;}catch(_){return null;}}
+// abonne l'appareil (ou renouvelle son abonnement) ; l'autorisation doit déjà être donnée
+async function subscribe(){
+  const reg=await navigator.serviceWorker.ready;
+  let s=await reg.pushManager.getSubscription();
+  if(!s){
+    const{key}=await callPush({action:'key'});
+    const raw=atob(key.replace(/-/g,'+').replace(/_/g,'/'));
+    s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw,c=>c.charCodeAt(0))});
+  }
+  await callPush({action:'subscribe',sub:s.toJSON()});pushOn=true;return s;
+}
+async function enablePush(){
+  // en premier : iOS n'affiche la demande que dans la foulée du toucher
+  const p=await Notification.requestPermission();
+  if(p!=='granted'){renderHome();return toast('Autorisation refusée : la copie automatique reste désactivée.');}
+  try{const s=await subscribe();const r=await callPush({action:'test',endpoint:s.endpoint});toast(r.sent?'Activé : une notification de test arrive.':"Activé, mais l'envoi de test a échoué.");}
+  catch(e){toast(isNet(e)?'Pas de réseau : réessaie une fois connecté.':'Activation impossible : '+(e.message||e));}
+  renderHome();
+}
+async function pushOff(){
+  const s=canPush&&await currentSub();pushOn=false;if(!s)return;
+  await callPush({action:'unsubscribe',endpoint:s.endpoint}).catch(()=>{});await s.unsubscribe().catch(()=>{});
+}
+const OFF='eventpdf-push-coupe';
+let checked='';
+function keepPush(){ // une fois par lancement : iOS peut changer l'adresse de l'appareil
+  if(!canPush||!session||checked===uid||Notification.permission!=='granted'||localStorage.getItem(OFF))return;
+  checked=uid;subscribe().then(()=>{if(screen==='home')renderHome();}).catch(()=>{checked='';});
+}
+// prévient les autres appareils ; un échec ici n'annule jamais l'ajout
+async function announce(id){
+  try{const s=canPush&&await currentSub();const r=await callPush({action:'notify',id,endpoint:s?s.endpoint:null});return r.sent>0;}catch(_){return false;}
+}
 
 /* ---------- accueil ---------- */
 function status(){
@@ -131,10 +184,12 @@ function renderHome(){
     <p id="status"></p>
     ${!session&&!localStorage.getItem(TOKEN_KEY)?`<div class="banner"><p>Ta session a expiré. Tes PDF restent lisibles ici, reconnecte-toi pour les modifier.</p><button class="btn" id="relog">Me reconnecter</button></div>`:''}
     ${isIOS&&!standalone?`<div class="banner"><p><b>Pour l'ouvrir sans réseau :</b> dans Safari, touche Partager puis « Sur l'écran d'accueil », et ouvre EventPDF depuis cette icône.</p></div>`:''}
+    ${canPush&&standalone&&session&&Notification.permission==='default'&&!localStorage.getItem(LATER)?`<div class="banner"><p><b>Copie automatique :</b> un PDF ajouté depuis ton ordi arrive ici tout seul, même app fermée. Une notification te prévient à chaque fois.</p><div class="two"><button class="btn" id="pLater">Plus tard</button><button class="btn main" id="pOn">Activer</button></div></div>`:''}
     <div class="grid">${list.map(card).join('')}${slots}</div>
     ${free<=0?`<p class="note">Tes 6 places sont prises. Supprime ${past?'un PDF expiré':'un PDF'} pour en ajouter un autre.</p>`:''}`;
   paintStatus();
   $('acct').onclick=openAccount;
+  if($('pOn')){$('pOn').onclick=enablePush;$('pLater').onclick=()=>{localStorage.setItem(LATER,'1');renderHome();};}
   if($('relog'))$('relog').onclick=()=>renderLogin();
   $app.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openForm());
   $app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openForm(docs.find(d=>d.id===b.dataset.edit)));
@@ -167,6 +222,7 @@ function renderDenied(){
   $('out').onclick=logout;
 }
 async function logout(){
+  await pushOff();
   await sb.auth.signOut({scope:'local'}).catch(()=>{});
   session=null;await lock(wipe);renderLogin();
 }
@@ -181,9 +237,13 @@ function openAccount(){
   showSheet(`${sheetHead('Mon compte')}
     ${session?`<p class="muted">${esc(session.user.email)}</p>`:''}
     ${apps.size-(apps.has('admin')?1:0)>1?'<a class="btn" href="/portail/">Ouvrir le Portail</a>':''}
+    ${!canPush||!session?'':Notification.permission==='denied'?'<p class="muted small">Copie automatique bloquée : autorise les notifications d\'EventPDF dans les réglages de cet appareil.</p>':`<button class="btn" id="push">${pushOn?'Couper':'Activer'} la copie automatique</button>`}
     <button class="btn" id="resync">Synchroniser maintenant</button>
     <button class="btn danger" id="out">Se déconnecter</button>
     <p class="muted small">Se déconnecter efface les copies de cet appareil. Tes PDF restent enregistrés sur ton compte.</p>`);
+  if($('push'))$('push').onclick=async()=>{$sheet.close();
+    if(pushOn){localStorage.setItem(OFF,'1');await pushOff();toast('Copie automatique coupée sur cet appareil.');}
+    else{localStorage.removeItem(OFF);enablePush();}};
   $('resync').onclick=()=>{$sheet.close();resume();};
   $('out').onclick=()=>{$sheet.close();logout();};
 }
@@ -215,7 +275,8 @@ function openForm(d){
     if(!exp)return bad("Indique la date d'expiration.");
     if(!d&&daysLeft(exp)<0)return bad('Cette date est déjà passée.');
     bad('');const b=$('save');busy(b,true,'Enregistrement…');
-    try{await lock(()=>save(d,{name,type,expires_on:exp},picked));delete $sheet.dataset.busy;$sheet.close();toast(d?'Modifications enregistrées.':'Ajouté, lisible sans réseau.');}
+    try{const id=await lock(()=>save(d,{name,type,expires_on:exp},picked));const pushed=!!picked&&await announce(id);
+      delete $sheet.dataset.busy;$sheet.close();toast((d?'Modifications enregistrées':'Ajouté, lisible sans réseau')+(pushed?' et envoyé à tes autres appareils.':'.'));}
     catch(x){busy(b,false,d?'Enregistrer':'Ajouter');bad(x.friendly||errMsg(x));}
     renderHome();
   };
@@ -260,6 +321,7 @@ async function save(d,meta,file){
     await saveFile(r.data,buf,th);
     if(d)await sb.storage.from(BUCKET).remove([d.file_path]).catch(()=>{});
   }
+  return r.data.id;
 }
 async function del(d){
   const r=await sb.from('ep_documents').delete().eq('id',d.id);if(r.error)throw r.error;
@@ -340,6 +402,7 @@ async function onSession(s){
   if(screen!=='login')renderLogin();
 }
 async function resume(){
+  await refreshLocal();
   if(!navigator.onLine){online=false;paintStatus();return;}
   const{data}=await sb.auth.getSession();
   if(data.session){session=data.session;sync();}else paintStatus();
@@ -359,8 +422,16 @@ async function offlineShell(){
 (async()=>{
   try{uid=(await Store.uid())||null;}catch(_){}
   if(uid&&(standalone||localStorage.getItem(TOKEN_KEY))){
-    online=navigator.onLine;await loadLocal();renderHome();
+    online=navigator.onLine;await loadLocal();renderHome();refreshLocal();
+    // ouverture depuis une notification : directement le PDF
+    const q=new URLSearchParams(location.search).get('doc'),d=q&&docs.find(x=>x.id===q);
+    if(q)history.replaceState(null,'','./');
+    if(d)openViewer(d);
   }
+  if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',async e=>{const m=e.data||{};
+    if(m.t==='local')refreshLocal();
+    if(m.t==='open'){await refreshLocal();const d=docs.find(x=>x.id===m.id);if(!d||$sheet.open)return;if(view)closeViewer();openViewer(d);}
+  });
   offlineShell();
   let last='';
   sb.auth.onAuthStateChange((ev,s)=>{
