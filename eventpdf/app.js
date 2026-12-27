@@ -8,7 +8,7 @@ const URL_SB='https://rwsfkihoudtfobeiumrx.supabase.co';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ3c2ZraWhvdWR0Zm9iZWl1bXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3OTM2NzQsImV4cCI6MjA5MjM2OTY3NH0._psSFL4bQI8nIoWxb1D9Qpfj3eVq56yV-Z3xUB6s9B4';
 const TOKEN_KEY='sb-rwsfkihoudtfobeiumrx-auth-token'; // clé par défaut, commune à toutes les apps du portail
 const MAX=30,PAGE=6,MAX_SIZE=10485760,BUCKET='eventpdf-files';
-const Store=window.EPStore,Pdf=window.EPPdf,W=window.EPWallet,Read=window.EPRead;
+const Store=window.EPStore,Pdf=window.EPPdf,W=window.EPWallet,Read=window.EPRead,Guess=window.EPGuess;
 // réseau qui traîne (cave, métro) : on abandonne au lieu d'attendre indéfiniment
 const sb=window.supabase.createClient(URL_SB,KEY,{global:{fetch:(u,o={})=>{
   const c=new AbortController(),t=setTimeout(()=>c.abort(),String(u).includes('/storage/')?120000:15000);
@@ -325,6 +325,7 @@ function openForm(d,setup){
         <button type="button" id="linkBtn" aria-controls="lk"><span>${ico('link')}Lien</span></button></div>
         <p class="dnd">ou glisse un fichier ou un lien n'importe où dans la page</p></fieldset>
       <div class="got" id="fileTxt" role="status" hidden></div>
+      <p class="auto" id="auto" role="status" hidden></p>
       <label id="lk" hidden>Lien<input id="link" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…" value="${esc(d&&d.link_url||'')}"></label>
       <p class="linkmsg" id="lmsg" role="status" hidden></p>
       <label>Nom<input id="name" maxlength="60" autocomplete="off" value="${esc(d?d.name:'')}" placeholder="Concert, musée, train…"></label>
@@ -359,7 +360,18 @@ function openForm(d,setup){
   const got=(h,u)=>{if(shown)URL.revokeObjectURL(shown);shown=u||null;$('fileTxt').innerHTML=h;$('fileTxt').hidden=!h;};
   let wait,shown=null,conv=null;
   /* date lue sur le document : proposée tant que la date n'a pas été réglée à la main */
-  let rd=null,mine=!!d,autoExp='';
+  let rd=null,mine=!!d,autoExp='',myType=!!d,autoInit='';
+  // nom, type et montant devinés ; rien de ce qui a été rempli à la main n'est touché
+  const auto=(h,c)=>{$('auto').innerHTML=h;$('auto').className='auto '+(c||'');$('auto').hidden=!h;};
+  const fill=g=>{
+    const ok=[];
+    if(!d){
+      if(g.name){suggest(g.name);if($('name').value===g.name)ok.push('nom');}
+      if(g.type&&!myType){$sheet.querySelector(`[name=type][value=${g.type}]`).checked=true;paintWl();ok.push('type');}
+      if(g.amount&&W.types.includes(val('type'))&&val('kind')==='euro'&&(!$('init').value||$('init').value===autoInit)){autoInit=$('init').value=String(g.amount).replace('.',',');ok.push('solde');}
+    }
+    return ok;
+  };
   const say2=h=>{$('dread').innerHTML=h;$('dread').hidden=!h;};
   const setExp=x=>{autoExp=$('exp').value=iso(Read.expiry(x,val('type')));mine=false;};
   const paintDate=()=>{
@@ -368,22 +380,32 @@ function openForm(d,setup){
     if(b&&!mine)setExp(b.date);
     else if(!b&&!mine&&autoExp&&$('exp').value===autoExp)autoExp=$('exp').value='';
     const all=[c.best,...c.others].filter(Boolean),on=b&&!mine,rest=all.filter(x=>!on||+x.date!==+b.date).slice(0,3);
-    say2((on?`<p>${ico('check')}${c.best&&c.best.calc&&!rd.pick?'Validité calculée depuis la date d\'achat':gift?'Date limite lue sur le document':`Date lue : <b>${esc(fDate(iso(b.date)))}</b>, expiration le lendemain`}. Vérifie-la.</p>`
+    say2((on?`<p>${ico('check')}${c.best&&c.best.calc&&!rd.pick?'Validité calculée depuis la date d\'achat':gift?'Date limite lue sur le document':`Date lue : <b>${esc(fDate(iso(b.date)))}</b>, expiration le lendemain`}.</p>`
       :all.length?'':"<p>Aucune date trouvée sur le document, indique-la à la main.</p>")
       +(rest.length?`<p>${on?'Autres dates lues :':'Dates lues sur le document :'}</p><div class="dates">${rest.map(x=>`<button type="button" data-date="${+x.date}">${esc(fDate(iso(x.date)))}</button>`).join('')}</div>`:''));
     $('dread').querySelectorAll('[data-date]').forEach(x=>x.onclick=()=>{rd.pick=new Date(+x.dataset.date);mine=false;bad('');paintDate();});
   };
   const readDate=f=>{
-    const me=rd={hits:null,pick:null};say2('<p>Lecture de la date…</p>');
+    const me=rd={hits:null,pick:null};say2('');auto('Lecture du document…');
     const slow=new Promise((_,ko)=>setTimeout(()=>ko(new Error('trop long')),60000));
-    me.done=f.arrayBuffer().then(b=>Promise.race([Read.hits(b,()=>{if(rd===me&&$('dread'))say2('<p>Lecture de la date sur l\'image, quelques secondes…</p>');}),slow]))
-      .then(h=>{if(rd!==me||!$('dread'))return;me.hits=h;paintDate();})
-      .catch(()=>{if(rd===me&&$('dread')){Read.stop();rd=null;say2("<p>Je n'ai pas pu lire la date, indique-la à la main.</p>");}});
+    me.done=f.arrayBuffer().then(b=>Promise.race([Read.read(b,()=>{if(rd===me&&$('dread'))auto('Lecture de l\'image, quelques secondes…');}),slow]))
+      .then(r=>{if(rd!==me||!$('dread'))return;
+        me.hits=r.hits;const ok=fill(Guess.guess(r.lines,r.text,f.name));paintDate();if(!mine&&$('exp').value)ok.push('date');
+        const l=ok.length>1?ok.slice(0,-1).join(', ')+' et '+ok[ok.length-1]:ok[0];
+        auto(d?'':l?`${ico('check')}Rempli d'après le document : ${l}. Vérifie avant d'ajouter.`:"Rien de reconnu sur ce document, remplis la fiche à la main.",l?'ok':'');})
+      .catch(()=>{if(rd===me&&$('dread')){Read.stop();rd=null;auto("Je n'ai pas pu lire ce document, remplis la fiche à la main.");}});
   };
-  const noDate=()=>{if(!rd)return;rd=null;Read.stop();say2('');if(!mine&&$('exp').value===autoExp)$('exp').value='';autoExp='';};
+  const noDate=()=>{if(!rd)return;rd=null;Read.stop();say2('');auto('');if(!mine&&$('exp').value===autoExp)$('exp').value='';autoExp='';
+    if(autoInit&&$('init').value===autoInit)$('init').value='';autoInit='';};
   $('exp').addEventListener('input',()=>{mine=!!$('exp').value;bad('');paintDate();});
-  $sheet.querySelectorAll('[name=type]').forEach(x=>x.addEventListener('change',paintDate));
-  const setFile=f=>{picked=f;bad('');const img=f.type==='image/jpeg',u=img?URL.createObjectURL(f):null;
+  $sheet.querySelectorAll('[name=type]').forEach(x=>x.addEventListener('change',()=>{myType=true;paintDate();}));
+  const type0=type;
+  const setFile=f=>{picked=f;bad('');
+    // autre document : ce qui avait été deviné pour le précédent ne vaut plus
+    if($('name').value===autoName){$('name').value='';autoName='';}
+    if(autoInit&&$('init').value===autoInit){$('init').value='';autoInit='';}
+    if(!myType){$sheet.querySelector(`[name=type][value=${type0}]`).checked=true;paintWl();}
+    const img=f.type==='image/jpeg',u=img?URL.createObjectURL(f):null;
     got(`${img?`<img src="${u}" alt="">`:ico('check')}<div><b>${img?'Photo prête':esc(f.name)}</b><small>${size(f.size)}</small></div>`,u);
     // « IMG_1010 » n'est pas un nom utile : on laisse le champ à remplir
     const n=cleanName(f.name);if(!/^(img|image|dsc|dscn|pxl|photo|screenshot|whatsapp|capture|fullsizerender)([ _\-\d(]|$)|^[\da-f -]{12,}$/i.test(n))suggest(n);
@@ -421,7 +443,9 @@ function openForm(d,setup){
     if(conv){busy($('save'),true,'Préparation de la photo…');await conv;busy($('save'),false,d?'Enregistrer':'Ajouter');if(!picked)return;}
     if(!$('lk').hidden&&$('link').value.trim()){const p=start();if(p&&!picked&&!link){busy($('save'),true,'Vérification du lien…');await p;busy($('save'),false,d?'Enregistrer':'Ajouter');}
       if(!normLink($('link').value))return bad("Ce lien n'est pas valide.");}
-    if(!$('exp').value&&rd&&!rd.hits&&$('name').value.trim()){busy($('save'),true,'Lecture de la date…');await rd.done;busy($('save'),false,d?'Enregistrer':'Ajouter');}
+    // lecture en cours et fiche incomplète : on attend, puis on laisse vérifier au lieu d'enregistrer d'office
+    if(rd&&!rd.hits&&!d&&(!$('exp').value||!$('name').value.trim()||$('name').value.trim()===autoName)){
+      busy($('save'),true,'Lecture du document…');await rd.done;busy($('save'),false,'Ajouter');$('auto').scrollIntoView({block:'center'});return;}
     const name=$('name').value.trim(),exp=$('exp').value;type=val('type');
     if(!d&&!picked&&!link)return bad($('lk').hidden?'Choisis un PDF, une photo ou un lien.':'Colle un lien.');
     if(d&&d.link_url&&!picked&&!$('link').value.trim())return bad('Colle un lien, ou choisis un PDF ou une photo.');

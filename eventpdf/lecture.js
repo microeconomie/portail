@@ -1,5 +1,5 @@
-/* Drop : lit le document à l'import pour proposer la date d'expiration. Tout se passe sur l'appareil.
-   text(buf)        texte du PDF, ou reconnaissance de caractères (OCR) pour une photo ou un PDF scanné
+/* Drop : lit le document à l'import et y cherche la date d'expiration. Tout se passe sur l'appareil.
+   read(buf)        texte, lignes (avec la taille des lettres, pour devine.js) et dates ; OCR pour une photo ou un PDF scanné
    find(texte)      toutes les dates lues, avec ce qui les entoure
    choose(dates,type) la plus vraisemblable selon la catégorie, et les autres possibles
    expiry(date,type)  billets et réservations : le lendemain ; cartes cadeaux et avoirs : le jour même */
@@ -92,30 +92,52 @@ async function ocr(canvas){
   let off=false;const cut=new Promise((_,ko)=>{cancel=()=>{off=true;ko(new Error('lecture arrêtée'));};});cut.catch(()=>{});
   const alive=()=>{if(off)throw new Error('lecture arrêtée');};
   // image préparée d'avance : rien ne doit partir vers un moteur arrêté entre-temps
-  const img=new Uint8Array(await(await new Promise(k=>canvas.toBlob(k,'image/png'))).arrayBuffer());canvas.width=canvas.height=0;alive();
+  const H=canvas.height,img=new Uint8Array(await(await new Promise(k=>canvas.toBlob(k,'image/png'))).arrayBuffer());canvas.width=canvas.height=0;alive();
   await loadLib(base);alive();
   // chargé seulement ici, à l'import : le moteur et le français pèsent environ 5 Mo
   const w=await root.Tesseract.createWorker('fra',1,{workerPath:base+'worker.min.js',corePath:base+'tesseract-core-simd-lstm.wasm.js',langPath:base,workerBlobURL:false,errorHandler:()=>{}});
   if(off){w.terminate();alive();}
   worker=w;
-  try{return(await Promise.race([w.recognize(img),cut])).data.text||'';}
+  try{
+    const d=(await Promise.race([w.recognize(img,{},{text:true,blocks:true}),cut])).data,lines=[];
+    for(const b of d.blocks||[])for(const p of b.paragraphs)for(const l of p.lines){
+      // hauteur médiane des mots : celle de la ligne entière est faussée quand la photo penche
+      const h=l.words.map(x=>x.bbox.y1-x.bbox.y0).sort((a,b)=>a-b);
+      lines.push({t:l.text.replace(/\s+/g,' ').trim(),h:h[h.length>>1]||0,y:l.bbox.y0/H,c:l.confidence});
+    }
+    return{text:d.text||'',lines};
+  }
   finally{if(worker===w){worker=null;cancel=null;w.terminate();}}
 }
 function stop(){if(cancel){cancel();cancel=null;}if(worker){const w=worker;worker=null;w.terminate();}}
 async function pdfText(doc){
-  let t='';
-  for(let n=1;n<=Math.min(3,doc.numPages);n++){const c=await(await doc.getPage(n)).getTextContent();t+=c.items.map(i=>(i.str||'')+(i.hasEOL?'\n':' ')).join('')+'\n';}
-  return t;
+  let text='';const lines=[];
+  for(let n=1;n<=Math.min(3,doc.numPages);n++){
+    const p=await doc.getPage(n),[,y0,,y1]=p.view,c=await p.getTextContent();let cur=null;
+    for(const i of c.items){
+      text+=(i.str||'')+(i.hasEOL?'\n':' ');
+      if(n>1||!i.str||!i.str.trim())continue;
+      const h=Math.hypot(i.transform[2],i.transform[3]),x=i.transform[4],y=i.transform[5];
+      // même ligne : même hauteur, même taille, et pas de grand vide entre les deux morceaux
+      if(cur&&Math.abs(cur.by-y)<h*.4&&Math.abs(cur.h-h)<h*.3&&x-cur.x2<h*2.5&&x>=cur.x2-h)cur.t+=(x-cur.x2>h*.15&&!/\s$/.test(cur.t)?' ':'')+i.str;
+      else{cur={t:i.str,h,by:y,y:Math.min(1,Math.max(0,(y1-y)/(y1-y0)))};lines.push(cur);}
+      cur.x2=x+i.width;
+    }
+    text+='\n';
+  }
+  return{text,lines:lines.map(l=>({...l,t:l.t.replace(/\s+/g,' ').trim()})).sort((a,b)=>a.y-b.y)};
 }
-async function hits(buf,onOcr){
-  const P=root.EPPdf;
-  if(P.isImg(buf)){onOcr();return find(await ocr(await P.draw(new Blob([buf],{type:'image/jpeg'}),2200)));}
+async function read(buf,onOcr){
+  const P=root.EPPdf,done=r=>({...r,hits:find(r.text)});
+  if(P.isImg(buf)){onOcr();return done(await ocr(await P.draw(new Blob([buf],{type:'image/jpeg'}),2200)));}
   const doc=await P.open(buf);
   try{
-    const h=find(await pdfText(doc));if(h.length)return h;
-    onOcr();return find(await ocr(await P.render(doc,1,1800))); // PDF scanné, ou date dessinée dans une image
+    const r=done(await pdfText(doc)),rich=r.text.replace(/\s/g,'').length>40;if(rich&&r.hits.length)return r;
+    onOcr(); // PDF scanné, ou date dessinée dans une image
+    const o=await ocr(await P.render(doc,1,1800)).catch(e=>{if(rich)return null;throw e;});
+    return!o?r:done(rich?{text:r.text+'\n'+o.text,lines:r.lines}:o);
   }finally{doc.destroy();}
 }
-const api={find,choose,expiry,hits,stop,GIFT};
+const api={find,choose,expiry,read,stop,GIFT};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.EPRead=api;
 })(typeof self!=='undefined'?self:globalThis);
