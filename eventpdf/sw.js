@@ -1,8 +1,8 @@
-/* EventPDF : met toute l'app en cache pour qu'elle s'ouvre sans réseau.
+/* Drop : met toute l'app en cache pour qu'elle s'ouvre sans réseau.
    Les PDF, eux, sont dans IndexedDB (store.js).
    À CHAQUE modification d'un fichier de l'app : augmenter VERSION, sinon les appareils gardent l'ancienne. */
 importScripts('store.js');
-const VERSION='7';
+const VERSION='8';
 const CACHE='eventpdf-'+VERSION;
 const FILES=['./','manifest.json','style.css','store.js','pdf.js','avantage.js','app.js',
   'vendor/supabase.js','vendor/pdf.min.mjs','vendor/pdf.worker.min.mjs',
@@ -33,10 +33,10 @@ self.addEventListener('fetch',e=>{
    app fermée. iOS exige une notification visible à chaque message, sinon il coupe l'autorisation. */
 const ping=async m=>{for(const c of await self.clients.matchAll({type:'window',includeUncontrolled:true}))if(c.url.startsWith(self.registration.scope))c.postMessage(m);};
 async function receive(m){
-  if(!m||m.t!=='doc')return{title:'EventPDF',body:'Copie automatique activée sur cet appareil.'};
+  if(!m||m.t!=='doc')return{title:'Drop',body:'Copie automatique activée sur cet appareil.'};
   const d=m.doc,o={title:d.name,tag:d.id,data:{id:d.id}};
   try{
-    if(await EPStore.uid()!==m.uid)return{title:'EventPDF',body:'Connecte-toi pour retrouver tes PDF.'};
+    if(await EPStore.uid()!==m.uid)return{title:'Drop',body:'Connecte-toi pour retrouver tes documents.'};
     if(!d.file_path){ // simple lien : rien à copier
       await EPStore.dropFile(d.id);await EPStore.putDoc(d);await ping({t:'local'});
       return{...o,body:"Lien ajouté. Il faudra du réseau pour l'ouvrir."};
@@ -53,7 +53,7 @@ async function receive(m){
     }
     await EPStore.putDoc(d);await ping({t:'local'});
     return{...o,body:'Copié sur cet appareil, lisible sans réseau.'};
-  }catch(_){return{...o,body:'Nouveau PDF. Ouvre EventPDF avec du réseau pour le copier ici.'};}
+  }catch(_){return{...o,body:'Nouveau document. Ouvre Drop avec du réseau pour le copier ici.'};}
 }
 self.addEventListener('push',e=>{
   let m=null;try{m=e.data.json();}catch(_){}

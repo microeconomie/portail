@@ -1,7 +1,7 @@
 {
   "id": "/portail/eventpdf/",
-  "name": "EventPDF",
-  "short_name": "EventPDF",
+  "name": "Drop",
+  "short_name": "Drop",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

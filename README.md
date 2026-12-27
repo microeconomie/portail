@@ -28,7 +28,10 @@ envoient la base dans Supabase (`bn_base`, via `bn_push` et le secret `BN_TOKEN`
 thématiques posées à la main depuis cette page (`bn_themes`). Schéma : `sql/001_portail.sql` du dépôt
 best-notif.
 
-## EventPDF (`eventpdf/`)
+## Drop (`eventpdf/`)
+
+S'appelait EventPDF. L'adresse, le dossier, les tables et les noms internes n'ont pas changé, pour que les apps déjà
+installées et leurs copies locales continuent de fonctionner.
 
 30 PDF temporaires au plus par compte, par pages de 6 (billets, preuves de réservation, cartes cadeaux, avoirs), filtrables par catégorie et lisibles sans réseau :
 https://microeconomie.github.io/portail/eventpdf/
@@ -37,7 +40,7 @@ https://microeconomie.github.io/portail/eventpdf/
   d'abord les copies de l'appareil, puis synchronise. Ni l'absence de réseau ni une session expirée ne doivent
   empêcher d'ouvrir un PDF. Aucune ressource externe (polices et bibliothèques dans `vendor/`).
 - **iPhone** : l'installer depuis Safari (« Sur l'écran d'accueil »). Son stockage est distinct de celui de
-  Safari et du Portail : s'y connecter une fois, avec du réseau, depuis l'icône EventPDF.
+  Safari et du Portail : s'y connecter une fois, avec du réseau, depuis l'icône Drop.
 - **À chaque modification d'un fichier de `eventpdf/`** : augmenter `VERSION` dans `sw.js`, et ajouter tout nouveau
   fichier à sa liste `FILES`. Une app déjà ouverte se recharge seule quand on y revient.
 - **Déconnexion** : efface les copies de l'appareil. Dans un navigateur, se déconnecter du Portail aussi ;
@@ -49,6 +52,8 @@ https://microeconomie.github.io/portail/eventpdf/
   envoie un message push aux autres appareils abonnés ; `sw.js` télécharge le PDF app fermée, puis affiche une
   notification (obligatoire sur iOS). Tables `ep_push_subs` et `ep_push_keys` : `eventpdf/sql/002_push.sql`.
   Une restauration déclenche aussi l'envoi. Une suppression ou un changement de nom ou de date ne déclenche pas d'envoi : synchro à l'ouverture.
+- **Photos** : converties en JPEG dans l'app (3000 px au plus, sans position GPS ni autres données cachées), puis
+  traitées comme les PDF. Reconnues à leurs premiers octets (`Pdf.isImg`).
 - **Liens** : une fiche contient un PDF ou un lien (`link_url`). La fonction `eventpdf-link` regarde derrière le lien
   collé : si c'est un PDF, l'app le copie comme un fichier normal ; sinon seul le lien est gardé (réseau nécessaire).
 - **Pastille de chaque fiche** : coche verte si elle s'ouvre sans réseau, triangle orange sinon.
