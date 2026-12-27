@@ -603,7 +603,10 @@
       correction prend effet aussitôt, partout, filtres et statistiques compris.</p>
       <p><b>La couleur appartient au tag, pas au talk</b> : la changer la change partout, dans le
       tableau comme dans le graphique des parts. Sans choix, elle se déduit du nom du tag, de
-      sorte que la même liste donne les mêmes couleurs sur deux écrans.</p>
+      sorte que la même liste donne les mêmes couleurs sur deux écrans : les tags sont répartis
+      sur la roue des couleurs dans l'ordre du vocabulaire, qui va par familles. Ajouter un tag
+      à ce vocabulaire décale donc les couleurs des suivants ; une couleur posée à la main, elle,
+      reste.</p>
       <p><b>Un choix de tags est enregistré aussitôt dans le portail.</b> Il compte tout
       de suite dans cette page, filtres et statistiques compris, et les veilles le reprennent dans
       la base à leur prochain passage (il devient alors <code>data/themes.json</code>). Une barre
@@ -671,11 +674,21 @@
   const TEINTES = [6, 28, 44, 76, 100, 140, 168, 190, 212, 248, 276, 318];
   let teintesPosees = {};
 
+  // Sans choix, la teinte vient du rang du tag dans le vocabulaire, réparti sur toute la
+  // roue : dix-neuf tags s'y rangent à vingt degrés l'un de l'autre, là où un hachage sur
+  // douze couleurs en faisait voisiner trois. Le vocabulaire est rangé par familles, donc
+  // les tags parents (Crime et Justice, Psychologie et Développement personnel) se suivent
+  // aussi en couleur. Contrepartie : ajouter un tag au vocabulaire décale les teintes des
+  // suivants ; une couleur posée à la main, elle, ne bouge pas.
   function teinte(nom) {
     if (nom in teintesPosees) return teintesPosees[nom];
-    let h = 0;
-    for (const c of nom) h = (h * 31 + c.codePointAt(0)) % 99991;
-    return TEINTES[h % TEINTES.length];
+    const rang = themesListe.indexOf(nom);
+    if (rang < 0) {     // tag hors vocabulaire : son nom tient lieu de rang
+      let h = 0;
+      for (const c of nom) h = (h * 31 + c.codePointAt(0)) % 99991;
+      return h % 360;
+    }
+    return Math.round((rang * 360) / Math.max(themesListe.length, 1));
   }
 
   async function teintesCharger() {
