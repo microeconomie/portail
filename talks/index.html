@@ -144,14 +144,56 @@
   .bt-cel-theme { padding: 2px 6px; }
   .bt-theme { padding: 3px 24px 3px 7px; max-width: 13rem; background-position: right 9px top 50%, right 4px top 50%; }
   .bt-theme-choisi { border-color: var(--color-fg-muted); font-weight: 500; }
-  .bt-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; max-width: 15rem; }
-  .bt-tag { display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px 2px 8px;
-            border: 1px solid var(--color-border); border-radius: 11px; font-size: 12px; white-space: nowrap; }
-  .bt-tag-x { border: 0; background: none; cursor: pointer; padding: 0 2px; font-size: 13px;
-              line-height: 1; color: var(--color-text-secondary); }
-  .bt-tag-x:hover { color: var(--color-bad); }
-  .bt-tag-plus { padding: 2px 20px 2px 6px; font-size: 12px; max-width: 9rem;
-                 background-position: right 7px top 50%, right 3px top 50%; }
+  /* Une vignette par tag. La teinte est la seule chose qu'on stocke : la page
+     en tire un fond et un texte pour le mode clair comme pour le sombre, ce
+     qu'une couleur figée ne saurait pas faire. */
+  .bt-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; max-width: 16rem; }
+  .bt-tag { --t: 220; display: inline-flex; align-items: center; border-radius: 999px;
+            font-size: 12px; line-height: 1.5; white-space: nowrap;
+            background: hsl(var(--t) 55% 88%); color: hsl(var(--t) 70% 24%); }
+  .bt-tag:hover { background: hsl(var(--t) 55% 82%); }
+  .bt-tag button { border: 0; background: none; cursor: pointer; font: inherit;
+                   font-size: inherit; color: inherit; padding: 2px 8px; border-radius: 999px; }
+  .bt-tag button:focus-visible { outline: 2px solid hsl(var(--t) 60% 38%); outline-offset: -1px; }
+  /* la croix ne se montre qu'au survol : sept vignettes croisetées font un sapin de Noël,
+     et le menu de la vignette porte de toute façon « Retirer de ce talk » */
+  .bt-tag-x { padding: 2px 7px 2px 1px !important; opacity: 0; width: 0; overflow: hidden;
+              transition: opacity .1s; }
+  .bt-tag:hover .bt-tag-x, .bt-tag:focus-within .bt-tag-x { opacity: .6; width: auto; }
+  .bt-tag-x:hover { opacity: 1 !important; }
+  .bt-tag:hover .bt-tag-nom { padding-right: 3px; }
+  .bt-plus { display: inline-flex; align-items: center; justify-content: center;
+             width: 20px; height: 20px; padding: 0; border-radius: 999px; cursor: pointer;
+             border: 1px dashed var(--color-border-line); background: none; font-size: 14px;
+             line-height: 1; color: var(--color-text-secondary); }
+  .bt-plus:hover { border-style: solid; color: var(--color-fg); border-color: var(--color-fg-muted); }
+  .bt-pop { position: absolute; z-index: 40; min-width: 190px; max-width: 240px; padding: 8px;
+            border: 1px solid var(--color-border-line); border-radius: 10px;
+            background: var(--color-panel); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+  .bt-pop h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em;
+               text-transform: uppercase; color: var(--color-text-secondary); }
+  .bt-pop-liste { max-height: 210px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+  .bt-pop-item { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px;
+                 border: 0; border-radius: 6px; background: none; cursor: pointer;
+                 font: inherit; font-size: 12.5px; text-align: left; color: inherit; }
+  .bt-pop-item:hover { background: color-mix(in srgb, var(--color-fg) 9%, transparent); }
+  .bt-pop-pastille { width: 10px; height: 10px; border-radius: 999px; flex: none;
+                     background: hsl(var(--t) 58% 55%); }
+  .bt-pop-chercher { width: 100%; margin-bottom: 6px; padding: 4px 6px; font: inherit; font-size: 12.5px;
+                     border: 1px solid var(--color-border-line); border-radius: 6px;
+                     background: var(--color-bg); color: inherit; }
+  .bt-teintes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-bottom: 8px; }
+  .bt-teinte { width: 100%; aspect-ratio: 1; border-radius: 999px; cursor: pointer;
+               border: 0; background: hsl(var(--t) 58% 62%); }
+  .bt-teinte:hover { box-shadow: 0 0 0 2px var(--color-panel), 0 0 0 3px hsl(var(--t) 58% 50%); }
+  .bt-teinte[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--color-panel), 0 0 0 4px var(--color-fg); }
+  .bt-pop-sep { margin: 6px 0; border: 0; border-top: 1px solid var(--color-border-line); }
+  @media (prefers-color-scheme: dark) {
+    .bt-tag { background: hsl(var(--t) 45% 20%); color: hsl(var(--t) 75% 76%); }
+    .bt-tag:hover { background: hsl(var(--t) 45% 26%); }
+  }
+  [data-theme="dark"] .bt-tag { background: hsl(var(--t) 45% 20%); color: hsl(var(--t) 75% 76%); }
+  [data-theme="dark"] .bt-tag:hover { background: hsl(var(--t) 45% 26%); }
   .bt-choisis { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); align-items: center;
     margin-top: var(--cds-gap-sm); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
   .bt-bouton { appearance: none; font: inherit; font-size: var(--cds-font-size-caption);
@@ -553,16 +595,20 @@
       soirée, « (3) » pour la troisième, tous organisateurs confondus et dans l'ordre des dates
       de talk. Deux écritures d'un même nom sont rapprochées en ignorant accents, ponctuation et
       titre de civilité, ce qui rate encore les pseudonymes et les homonymes.</p>
-      <p><b>Les thématiques sont une classification maison</b>, déduite du titre et de la
-      spécialité de l'intervenant par repérage de mots-clés. Elle est perfectible, et une
-      thématique peu représentée ne dit rien de solide. Chaque ligne du tableau porte donc un
-      menu pour la corriger : le choix prend effet aussitôt, partout, filtres et statistiques
-      compris.</p>
-      <p><b>Un choix de thématique est enregistré aussitôt dans le portail.</b> Il compte tout
+      <p><b>Les tags sont une classification maison</b>, déduite du titre et de la spécialité
+      de l'intervenant par repérage de mots-clés. Elle est perfectible, et un tag peu représenté
+      ne dit rien de solide. Chaque ligne du tableau porte donc ses tags en vignettes, à corriger
+      sur place : le <b>+</b> ouvre la liste des tags libres, et un clic sur une vignette permet
+      d'en changer la couleur ou de la retirer. Un talk porte de zéro à trois tags, et la
+      correction prend effet aussitôt, partout, filtres et statistiques compris.</p>
+      <p><b>La couleur appartient au tag, pas au talk</b> : la changer la change partout, dans le
+      tableau comme dans le graphique des parts. Sans choix, elle se déduit du nom du tag, de
+      sorte que la même liste donne les mêmes couleurs sur deux écrans.</p>
+      <p><b>Un choix de tags est enregistré aussitôt dans le portail.</b> Il compte tout
       de suite dans cette page, filtres et statistiques compris, et les veilles le reprennent dans
       la base à leur prochain passage (il devient alors <code>data/themes.json</code>). Une barre
-      sous les filtres n'apparaît qu'en cas d'échec d'enregistrement. Pour annuler un choix,
-      remettez dans le menu la thématique du classement par mots-clés.</p>
+      sous les filtres n'apparaît qu'en cas d'échec d'enregistrement. Pour rendre un talk au
+      classement par mots-clés, retirez ses vignettes jusqu'à n'en plus avoir aucune.</p>
       <p><b>Les dates de mise en ligne des trois autres organisateurs</b> sont des dates de
       première détection par la veille, donc postérieures à la publication réelle, parfois de
       plusieurs heures. La colonne de précision du tableau le signale ligne par ligne.</p>
@@ -617,6 +663,164 @@
       if (themesChoisis[t.id]) t.tags = themesChoisis[t.id];
     });
     return lignes;
+  }
+
+  // La couleur appartient au tag, pas au talk : une teinte enregistrée dans le portail
+  // (bn_tag_couleurs). Sans choix, elle se déduit du nom, de sorte que chaque tag ait déjà
+  // sa couleur et que deux écrans montrent la même sans rien avoir à enregistrer.
+  const TEINTES = [6, 28, 44, 76, 100, 140, 168, 190, 212, 248, 276, 318];
+  let teintesPosees = {};
+
+  function teinte(nom) {
+    if (nom in teintesPosees) return teintesPosees[nom];
+    let h = 0;
+    for (const c of nom) h = (h * 31 + c.codePointAt(0)) % 99991;
+    return TEINTES[h % TEINTES.length];
+  }
+
+  async function teintesCharger() {
+    const { data, error } = await SB.from('bn_tag_couleurs').select('tag,teinte');
+    if (error) { themesErreur = 'Couleurs des tags illisibles : ' + error.message; return; }
+    teintesPosees = Object.fromEntries(data.map((r) => [r.tag, r.teinte]));
+  }
+
+  async function teintePoser(nom, valeur) {
+    const session = await SESSION;
+    const avant = nom in teintesPosees ? teintesPosees[nom] : null;
+    teintesPosees[nom] = valeur;
+    dash.tout();
+    const r = await SB.from('bn_tag_couleurs').upsert({
+      owner: session.user.id, tag: nom, teinte: valeur, updated_at: new Date().toISOString() });
+    if (r.error) {
+      if (avant === null) delete teintesPosees[nom]; else teintesPosees[nom] = avant;
+      themesErreur = 'Couleur non enregistrée : ' + r.error.message;
+      dash.tout();
+    } else if (themesErreur.startsWith('Couleur')) { themesErreur = ''; dash.draw('f_choisis'); }
+  }
+
+  // Un seul panneau à la fois, posé sous l'étiquette cliquée. Il se ferme au clic ailleurs,
+  // à Échap, et au défilement : le tableau défile dans son propre cadre, et un panneau qui
+  // reste en place pendant que sa ligne s'en va montre la couleur d'un autre tag.
+  let panneau = null;
+  function fermerPanneau() { if (panneau) { panneau.remove(); panneau = null; } }
+  function ouvrirPanneau(ancre, remplir) {
+    const rouvre = panneau && panneau.dataset.ancre === ancre.dataset.cle;
+    fermerPanneau();
+    if (rouvre) return;
+    const p = document.createElement('div');
+    p.className = 'bt-pop';
+    p.dataset.ancre = ancre.dataset.cle || '';
+    remplir(p, fermerPanneau);
+    document.body.appendChild(p);
+    const r = ancre.getBoundingClientRect();
+    const large = p.offsetWidth, haut = p.offsetHeight;
+    const x = Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - large - 8));
+    const dessous = r.bottom + haut + 12 < innerHeight;
+    p.style.left = `${x}px`;
+    p.style.top = `${(dessous ? r.bottom + 4 : r.top - haut - 4) + scrollY}px`;
+    panneau = p;
+    p.querySelector('input,button')?.focus();
+  }
+  addEventListener('pointerdown', (e) => { if (panneau && !panneau.contains(e.target)) fermerPanneau(); }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') fermerPanneau(); });
+  addEventListener('scroll', fermerPanneau, true);
+
+  const pastille = (nom) => {
+    const d = document.createElement('span');
+    d.className = 'bt-pop-pastille';
+    d.style.setProperty('--t', teinte(nom));
+    return d;
+  };
+
+  // la vignette elle-même : cliquable, elle ouvre le choix de couleur et le retrait
+  function vignette(nom, cle, surRetrait) {
+    const pilule = document.createElement('span');
+    pilule.className = 'bt-tag';
+    pilule.style.setProperty('--t', teinte(nom));
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'bt-tag-nom';
+    b.append(nom);
+    b.title = `Changer la couleur de « ${nom} »${surRetrait ? ' ou le retirer' : ''}`;
+    b.dataset.cle = cle;   // propre à la ligne : deux fois le même tag ouvre deux panneaux
+    pilule.appendChild(b);
+    if (surRetrait) {
+      const croix = document.createElement('button');
+      croix.type = 'button';
+      croix.className = 'bt-tag-x';
+      croix.textContent = '\u00d7';
+      croix.title = `Retirer « ${nom} »`;
+      croix.setAttribute('aria-label', `Retirer le tag ${nom}`);
+      croix.onclick = () => surRetrait();
+      pilule.appendChild(croix);
+    }
+    b.onclick = () => ouvrirPanneau(b, (p, fermer) => {
+      const titre = document.createElement('h4');
+      titre.textContent = nom;
+      const grille = document.createElement('div');
+      grille.className = 'bt-teintes';
+      TEINTES.forEach((t) => {
+        const c = document.createElement('button');
+        c.type = 'button';
+        c.className = 'bt-teinte';
+        c.style.setProperty('--t', t);
+        c.setAttribute('aria-pressed', String(t === teinte(nom)));
+        c.setAttribute('aria-label', `Teinte ${t}`);
+        c.onclick = () => { fermer(); teintePoser(nom, t); };
+        grille.appendChild(c);
+      });
+      p.append(titre, grille);
+      if (surRetrait) {
+        const sep = document.createElement('hr');
+        sep.className = 'bt-pop-sep';
+        const ret = document.createElement('button');
+        ret.type = 'button';
+        ret.className = 'bt-pop-item';
+        ret.textContent = 'Retirer de ce talk';
+        ret.onclick = () => { fermer(); surRetrait(); };
+        p.append(sep, ret);
+      }
+    });
+    return pilule;
+  }
+
+  // le « + » : un bouton rond, et la liste des tags libres dans un panneau qu'on peut filtrer
+  function boutonAjout(cle, libres, surChoix, infobulle) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'bt-plus';
+    b.textContent = '+';
+    b.title = infobulle;
+    b.dataset.cle = cle;
+    b.setAttribute('aria-label', infobulle);
+    b.onclick = () => ouvrirPanneau(b, (p, fermer) => {
+      const titre = document.createElement('h4');
+      titre.textContent = 'Ajouter un tag';
+      const champ = document.createElement('input');
+      champ.className = 'bt-pop-chercher';
+      champ.type = 'search';
+      champ.placeholder = 'Chercher\u2026';
+      champ.setAttribute('aria-label', 'Chercher un tag');
+      const liste = document.createElement('div');
+      liste.className = 'bt-pop-liste';
+      const dessiner = () => {
+        const q = champ.value.trim().toLowerCase();
+        const vus = libres.filter((nom) => nom.toLowerCase().includes(q));
+        liste.replaceChildren(...(vus.length ? vus.map((nom) => {
+          const it = document.createElement('button');
+          it.type = 'button';
+          it.className = 'bt-pop-item';
+          it.append(pastille(nom), nom);
+          it.onclick = () => { fermer(); surChoix(nom); };
+          return it;
+        }) : [Object.assign(document.createElement('div'), {
+          className: 'bt-pop-item', textContent: 'Aucun tag de ce nom' })]));
+      };
+      champ.oninput = dessiner;
+      dessiner();
+      p.append(titre, champ, liste);
+    });
+    return b;
   }
 
   function themesOptions(lignes) {
@@ -1202,7 +1406,9 @@
       etiquette: (d) => d.theme,
       valeur: (d) => d.taux,
       suffixe: (d) => `${d.taux} %  ·  ${d.talks} talks`,
-      couleur: (d) => (d.connus < 4 ? 'var(--cds-chart-muted)' : dash.colors[0]),
+      // la barre porte la couleur du tag, sauf quand trop peu de talks la rendent
+      // trompeuse : le gris dit alors qu'il n'y a pas de tendance à lire
+      couleur: (d) => (d.connus < 4 ? 'var(--cds-chart-muted)' : `hsl(${teinte(d.theme)} 58% 48%)`),
       maxForce: 100,
       bulle: (d) => [
         bout('b', d.theme, true),
@@ -1334,32 +1540,17 @@
         else dash.toutSauf('tableau');
       };
       t.tags.forEach((nom) => {
-        const puce = document.createElement('span');
-        puce.className = 'bt-tag';
-        puce.append(nom);
-        const croix = document.createElement('button');
-        croix.type = 'button';
-        croix.className = 'bt-tag-x';
-        croix.textContent = '×';
-        croix.title = `Retirer « ${nom} »`;
-        croix.setAttribute('aria-label', `Retirer le tag ${nom} de « ${t.titre} »`);
-        croix.onclick = () => poser(t.tags.filter((x) => x !== nom));
-        puce.appendChild(croix);
-        boite.appendChild(puce);
+        boite.appendChild(vignette(nom, `tag:${t.id}:${nom}`,
+          () => poser(t.tags.filter((x) => x !== nom))));
       });
       if (t.tags.length < MAX_TAGS) {
-        const ajout = document.createElement('select');
-        ajout.className = 'dash-select bt-tag-plus';
-        ajout.setAttribute('aria-label', `Ajouter un tag à « ${t.titre} »`);
-        ajout.title = themesChoisis[t.id]
-          ? `Posés à la main. Le classement disait « ${t.tags_calcules.join(' · ') || 'rien'} ».`
-          : 'Tags trouvés par mots-clés. Changez-les s\'ils se trompent.';
-        const libres = themesOptions(BT.lignes()).filter((nom) => !t.tags.includes(nom));
-        ajout.replaceChildren(new Option(t.tags.length ? '+' : '+ tag', ''),
-          ...libres.map((nom) => new Option(nom, nom)));
-        ajout.value = '';
-        ajout.onchange = () => { if (ajout.value) poser([...t.tags, ajout.value]); };
-        boite.appendChild(ajout);
+        boite.appendChild(boutonAjout(
+          `plus:${t.id}`,
+          themesOptions(BT.lignes()).filter((nom) => !t.tags.includes(nom)),
+          (nom) => poser([...t.tags, nom]),
+          themesChoisis[t.id]
+            ? `Ajouter un tag. Posés à la main ; le classement disait « ${t.tags_calcules.join(' · ') || 'rien'} ».`
+            : 'Ajouter un tag. Ceux-ci viennent des mots-clés : changez-les s\'ils se trompent.'));
       }
       cel(boite, 'bt-cel-theme');
       cel(t.intervenant_affiche || '—');
@@ -1448,7 +1639,7 @@
 <script>
   // Les choix posés à la main d'abord, puis la base envoyée par la dernière veille. On
   // réinterroge toutes les dix minutes pour qu'un onglet laissé ouvert ne vieillisse pas.
-  themesCharger().finally(() => dash.charger(DONNEES));
+  Promise.all([themesCharger(), teintesCharger()]).finally(() => dash.charger(DONNEES));
   setInterval(() => dash.charger(DONNEES), 10 * 60 * 1000);
 </script>
   <p class="site-pied">
