@@ -12,8 +12,11 @@ Deno.serve(async (req) => {
     const { data, error } = await admin.from("ep_documents").select("id,file_path").lt("deleted_at", limit).limit(500);
     if (error) throw error;
     if (data.length) {
-      const f = await admin.storage.from("eventpdf-files").remove(data.map((d) => d.file_path));
-      if (f.error) throw f.error; // les fiches restent : nouvel essai la nuit suivante
+      const paths = data.map((d) => d.file_path).filter(Boolean); // une fiche « lien » n'a pas de fichier
+      if (paths.length) {
+        const f = await admin.storage.from("eventpdf-files").remove(paths);
+        if (f.error) throw f.error; // les fiches restent : nouvel essai la nuit suivante
+      }
       const r = await admin.from("ep_documents").delete().in("id", data.map((d) => d.id)).lt("deleted_at", limit);
       if (r.error) throw r.error;
     }

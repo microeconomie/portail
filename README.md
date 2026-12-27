@@ -49,6 +49,9 @@ https://microeconomie.github.io/portail/eventpdf/
   envoie un message push aux autres appareils abonnés ; `sw.js` télécharge le PDF app fermée, puis affiche une
   notification (obligatoire sur iOS). Tables `ep_push_subs` et `ep_push_keys` : `eventpdf/sql/002_push.sql`.
   Une restauration déclenche aussi l'envoi. Une suppression ou un changement de nom ou de date ne déclenche pas d'envoi : synchro à l'ouverture.
+- **Liens** : une fiche contient un PDF ou un lien (`link_url`). La fonction `eventpdf-link` regarde derrière le lien
+  collé : si c'est un PDF, l'app le copie comme un fichier normal ; sinon seul le lien est gardé (réseau nécessaire).
+- **Pastille de chaque fiche** : coche verte si elle s'ouvre sans réseau, triangle orange sinon.
 - **Gestion de l'avantage** (cartes cadeaux et avoirs) : solde initial en euros ou en unités au nom libre
   (`benefit_*` dans `ep_documents`), une ligne par déduction dans `ep_uses`. Le solde se lit sans réseau, les
   déductions en demandent. La base refuse tout dépassement. Calculs et textes : `eventpdf/avantage.js`.
