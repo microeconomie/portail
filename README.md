@@ -54,6 +54,9 @@ https://microeconomie.github.io/portail/eventpdf/
   Une restauration déclenche aussi l'envoi. Une suppression ou un changement de nom ou de date ne déclenche pas d'envoi : synchro à l'ouverture.
 - **Photos** : converties en JPEG dans l'app (3000 px au plus, sans position GPS ni autres données cachées), puis
   traitées comme les PDF. Reconnues à leurs premiers octets (`Pdf.isImg`).
+- **Date lue à l'import** (`eventpdf/lecture.js`) : texte du PDF, ou OCR (tesseract.js 7, français, dans `vendor/ocr/`) pour
+  les photos et les PDF scannés. Tout se passe sur l'appareil, rien n'est envoyé. Billets et réservations expirent le
+  lendemain de la date lue, cartes cadeaux et avoirs le jour même. La date reste modifiable.
 - **Liens** : une fiche contient un PDF ou un lien (`link_url`). La fonction `eventpdf-link` regarde derrière le lien
   collé : si c'est un PDF, l'app le copie comme un fichier normal ; sinon seul le lien est gardé (réseau nécessaire).
 - **Pastille de chaque fiche** : coche verte si elle s'ouvre sans réseau, triangle orange sinon.

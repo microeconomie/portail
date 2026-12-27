@@ -2,9 +2,10 @@
    Les PDF, eux, sont dans IndexedDB (store.js).
    À CHAQUE modification d'un fichier de l'app : augmenter VERSION, sinon les appareils gardent l'ancienne. */
 importScripts('store.js');
-const VERSION='8';
+const VERSION='9';
 const CACHE='eventpdf-'+VERSION;
-const FILES=['./','manifest.json','style.css','store.js','pdf.js','avantage.js','app.js',
+// vendor/ocr/ n'y est pas : 5 Mo, utiles seulement pendant un ajout, qui demande du réseau
+const FILES=['./','manifest.json','style.css','store.js','pdf.js','avantage.js','lecture.js','app.js',
   'vendor/supabase.js','vendor/pdf.min.mjs','vendor/pdf.worker.min.mjs',
   'vendor/fonts/instrument-sans-latin-wght-normal.woff2','vendor/fonts/bricolage-grotesque-latin-wght-normal.woff2',
   'assets/icon-192.png','assets/apple-touch-icon.png',

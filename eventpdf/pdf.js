@@ -47,5 +47,5 @@ async function thumb(buf){
   try{const c=await render(doc,1,520);const url=c.toDataURL('image/jpeg',.8);c.width=c.height=0;return url;}
   finally{doc.destroy();}
 }
-return{load,open,render,thumb,isImg,photo};
+return{load,open,render,thumb,isImg,photo,draw};
 })();
