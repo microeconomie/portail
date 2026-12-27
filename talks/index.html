@@ -144,6 +144,14 @@
   .bt-cel-theme { padding: 2px 6px; }
   .bt-theme { padding: 3px 24px 3px 7px; max-width: 13rem; background-position: right 9px top 50%, right 4px top 50%; }
   .bt-theme-choisi { border-color: var(--color-fg-muted); font-weight: 500; }
+  .bt-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; max-width: 15rem; }
+  .bt-tag { display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px 2px 8px;
+            border: 1px solid var(--color-border); border-radius: 11px; font-size: 12px; white-space: nowrap; }
+  .bt-tag-x { border: 0; background: none; cursor: pointer; padding: 0 2px; font-size: 13px;
+              line-height: 1; color: var(--color-text-secondary); }
+  .bt-tag-x:hover { color: var(--color-bad); }
+  .bt-tag-plus { padding: 2px 20px 2px 6px; font-size: 12px; max-width: 9rem;
+                 background-position: right 7px top 50%, right 3px top 50%; }
   .bt-choisis { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); align-items: center;
     margin-top: var(--cds-gap-sm); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
   .bt-bouton { appearance: none; font: inherit; font-size: var(--cds-font-size-caption);
@@ -381,7 +389,7 @@
             <th data-field="organisateur" data-tri="organisateur">Organisateur</th>
             <th data-field="parution" data-tri="parution">Date de parution</th>
             <th data-field="parution_marge_h" data-tri="parution_marge_h">± parution</th>
-            <th data-field="theme" data-tri="theme">Thématique</th>
+            <th data-field="tags" data-tri="tags">Tags</th>
             <th data-field="intervenant" data-tri="intervenant">Intervenant</th>
             <th data-field="complet_le" data-tri="complet_le">Complet le</th>
             <th data-field="complet_marge_h" data-tri="complet_marge_h">± complet</th>
@@ -415,11 +423,13 @@
   </section>
 
   <section class="bt-sec" id="themes">
-    <h2>Ce qui se remplit, par thématique</h2>
+    <h2>Ce qui se remplit, par tag</h2>
     <p class="bt-note">
-      Part des talks affichant complet dans chaque thématique, tous organisateurs confondus. Le
-      nombre de talks figure à droite de chaque barre : une thématique représentée deux fois ne
-      vaut pas une tendance.
+      Part des talks affichant complet pour chaque tag, tous organisateurs confondus. Le nombre
+      de talks figure à droite de chaque barre : un tag porté par deux talks ne vaut pas une
+      tendance. Un talk pouvant porter jusqu'à trois tags, il compte dans chacun d'eux : les
+      parts ne s'additionnent donc pas à 100 %, et la somme des barres dépasse le nombre de
+      talks.
     </p>
     <div class="bt-chart" data-draw="g_themes" data-source="c_themes">—</div>
   </section>
@@ -563,41 +573,33 @@
 
 
 <script>
-  // ---- thématiques posées à la main ----
-  // Le classement par mots-clés se trompe, et le tableau offre un menu par ligne pour le
-  // corriger. Un choix est enregistré dans le portail (table bn_themes), que les veilles lisent à
-  // chaque passage pour l'écrire dans data/themes.json et reconstruire la base avec.
-  const THEMES_CLE = 'barometre-themes-v1';   // stockage de l'ancien site public, importé une fois
-  let themesChoisis = {};
+  // ---- tags posés à la main ----
+  // Le classement par mots-clés se trompe, et le tableau offre par ligne des étiquettes à
+  // ajouter ou retirer. Un talk porte de zéro à trois tags. Le choix est enregistré dans le
+  // portail (table bn_themes, colonne tags), que les veilles lisent à chaque passage pour
+  // l'écrire dans data/themes.json et reconstruire la base avec.
+  const MAX_TAGS = 3;
+  let themesChoisis = {};          // id -> liste de tags
   let themesListe = [];
   let themesErreur = '';
 
+  const memeListe = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
   async function themesCharger() {
-    const session = await SESSION;
-    const { data, error } = await SB.from('bn_themes').select('talk_id,theme');
-    if (error) { themesErreur = 'Thématiques posées à la main illisibles : ' + error.message; return; }
-    themesChoisis = Object.fromEntries(data.map((r) => [r.talk_id, r.theme]));
-    // l'ancien baromètre public gardait les choix dans ce navigateur (même adresse de base) :
-    // on les verse une fois dans le portail, puis on les efface d'ici
-    let anciens = {};
-    try { anciens = JSON.parse(localStorage.getItem(THEMES_CLE) || '{}') || {}; } catch (e) { anciens = {}; }
-    const aVerser = Object.entries(anciens).filter(([id, t]) => typeof t === 'string' && t && !themesChoisis[id]);
-    if (aVerser.length) {
-      const { error: e2 } = await SB.from('bn_themes')
-        .upsert(aVerser.map(([talk_id, theme]) => ({ owner: session.user.id, talk_id, theme })));
-      if (!e2) {
-        aVerser.forEach(([id, t]) => { themesChoisis[id] = t; });
-        try { localStorage.removeItem(THEMES_CLE); } catch (e) { /* navigation privée */ }
-      }
-    }
+    const { data, error } = await SB.from('bn_themes').select('talk_id,tags');
+    if (error) { themesErreur = 'Tags posés à la main illisibles : ' + error.message; return; }
+    themesChoisis = Object.fromEntries(
+      data.filter((r) => Array.isArray(r.tags) && r.tags.length)
+        .map((r) => [r.talk_id, r.tags.slice(0, MAX_TAGS)]));
   }
 
-  async function themesPoser(id, theme) {
+  // liste vide : on efface le choix, et le talk revient au classement par mots-clés
+  async function themesPoser(id, liste) {
     const session = await SESSION;
     const avant = themesChoisis[id];
-    if (theme) themesChoisis[id] = theme; else delete themesChoisis[id];
-    const r = theme
-      ? await SB.from('bn_themes').upsert({ owner: session.user.id, talk_id: id, theme, updated_at: new Date().toISOString() })
+    if (liste.length) themesChoisis[id] = liste; else delete themesChoisis[id];
+    const r = liste.length
+      ? await SB.from('bn_themes').upsert({ owner: session.user.id, talk_id: id, tags: liste, updated_at: new Date().toISOString() })
       : await SB.from('bn_themes').delete().eq('talk_id', id);
     if (r.error) {
       if (avant) themesChoisis[id] = avant; else delete themesChoisis[id];
@@ -606,20 +608,21 @@
     dash.draw('f_choisis');
   }
 
-  // la base porte déjà les choix repris par une veille ; theme_auto garde le classement par
-  // mots-clés, pour pouvoir revenir dessus
+  // la base porte déjà les choix repris par une veille ; tags_auto garde le classement par
+  // mots-clés, pour savoir quand un choix à la main dit déjà la même chose
   function appliquerThemes(lignes) {
     lignes.forEach((t) => {
-      t.theme_base = t.theme;
-      t.theme_calcule = t.theme_auto || t.theme;
-      if (themesChoisis[t.id]) t.theme = themesChoisis[t.id];
+      t.tags = Array.isArray(t.tags) ? t.tags : [];
+      t.tags_calcules = Array.isArray(t.tags_auto) ? t.tags_auto : [];
+      if (themesChoisis[t.id]) t.tags = themesChoisis[t.id];
     });
     return lignes;
   }
 
   function themesOptions(lignes) {
-    const vus = lignes.map((t) => t.theme_calcule).filter(Boolean);
-    return [...new Set([...themesListe, ...vus, ...Object.values(themesChoisis)])]
+    const vus = lignes.flatMap((t) => t.tags_calcules || []);
+    const poses = Object.values(themesChoisis).flat();
+    return [...new Set([...themesListe, ...vus, ...poses])]
       .filter(Boolean).sort((a, b) => a.localeCompare(b, 'fr'));
   }
 
@@ -817,7 +820,7 @@
       + 'puis ceux qui ne se sont jamais remplis, au bout de l\'échelle.',
     fn: (talks) => {
       const ligne = (t) => ({
-        titre: t.titre, theme: t.theme, intervenant: t.intervenant_affiche,
+        titre: t.titre, theme: (t.tags || []).join(' · '), intervenant: t.intervenant_affiche,
         jours: t.jours_avant_complet, parution: t.parution, date: t.date_event,
         jamais: t.statut === 'jamais complet',
       });
@@ -833,33 +836,36 @@
     },
   });
   dash.calc('c_themes', {
-    inputs: ['talks'], title: 'Taux de complet par thématique',
-    description: 'Pour chaque thématique : nombre de talks, nombre de complets, et part que cela représente.',
+    inputs: ['talks'], title: 'Taux de complet par tag',
+    description: 'Pour chaque tag : nombre de talks, nombre de complets, et part que cela représente. '
+      + 'Un talk portant plusieurs tags compte dans chacun, donc les parts ne font pas 100 %.',
     fn: (talks) => {
       const m = new Map();
-      talks.forEach((t) => {
-        const e = m.get(t.theme) || { theme: t.theme, talks: 0, complets: 0, connus: 0 };
+      talks.forEach((t) => (t.tags || []).forEach((tag) => {
+        const e = m.get(tag) || { theme: tag, talks: 0, complets: 0, connus: 0 };
         e.talks += 1;
         if (t.complet !== 'inconnu') e.connus += 1;
         if (t.complet === 'oui') e.complets += 1;
-        m.set(t.theme, e);
-      });
+        m.set(tag, e);
+      }));
       return [...m.values()]
         .map((e) => ({ ...e, taux: e.connus ? Math.round((100 * e.complets) / e.connus) : null }))
         .sort((a, b) => (b.taux ?? -1) - (a.taux ?? -1) || b.talks - a.talks);
     },
   });
   dash.calc('c_theme_star', {
-    inputs: ['talks'], title: 'Thématique au plus fort taux de complet',
-    description: 'Thématique comptant au moins quatre talks au statut connu et la plus forte part de complets.',
+    inputs: ['talks'], title: 'Tag au plus fort taux de complet',
+    description: 'Tag porté par au moins quatre talks au statut connu, et affichant la plus forte part de complets.',
     fn: (talks) => {
       const m = new Map();
       talks.forEach((t) => {
         if (t.complet === 'inconnu') return;
-        const e = m.get(t.theme) || { theme: t.theme, n: 0, c: 0 };
-        e.n += 1;
-        if (t.complet === 'oui') e.c += 1;
-        m.set(t.theme, e);
+        (t.tags || []).forEach((tag) => {
+          const e = m.get(tag) || { theme: tag, n: 0, c: 0 };
+          e.n += 1;
+          if (t.complet === 'oui') e.c += 1;
+          m.set(tag, e);
+        });
       });
       const el = [...m.values()].filter((e) => e.n >= 4).sort((a, b) => b.c / b.n - a.c / a.n)[0];
       return el ? el.theme : null;
@@ -1235,9 +1241,9 @@
     const q = F.q.trim().toLowerCase();
     return BT.lignes().filter((t) =>
       (!F.orga || t.organisateur === F.orga) &&
-      (!F.theme || t.theme === F.theme) &&
+      (!F.theme || (F.theme === '(sans tag)' ? !t.tags.length : t.tags.includes(F.theme))) &&
       (!F.statut || t.statut === F.statut) &&
-      (!q || `${t.titre} ${t.intervenant || ''} ${t.theme}`.toLowerCase().includes(q)));
+      (!q || `${t.titre} ${t.intervenant || ''} ${(t.tags || []).join(' ')}`.toLowerCase().includes(q)));
   };
 
   const options = (sel, toutes, champ, libelle) => {
@@ -1248,7 +1254,17 @@
   };
 
   dash.draw('f_orga', (el) => options(el, 'orga', 'organisateur', 'Tous les organisateurs'));
-  dash.draw('f_theme', (el) => options(el, 'theme', 'theme', 'Toutes les thématiques'));
+  dash.draw('f_theme', (el) => {
+    // un talk porte plusieurs tags : les valeurs du menu viennent de toutes
+    // les listes, et « sans tag » donne à voir ce qui reste à classer
+    const vals = [...new Set(BT.lignes().flatMap((t) => t.tags || []))]
+      .filter(Boolean).sort((a, b) => a.localeCompare(b, 'fr'));
+    const orphelins = BT.lignes().filter((t) => !(t.tags || []).length).length;
+    el.replaceChildren(new Option('Tous les tags', ''), ...vals.map((v) => new Option(v, v)),
+      ...(orphelins ? [new Option(`(sans tag) · ${orphelins}`, '(sans tag)')] : []));
+    el.value = F.theme || '';
+    el.onchange = () => { F.theme = el.value; dash.draw('tableau'); dash.draw('f_compte'); };
+  });
   dash.draw('f_compte', (el) => {
     const n = filtre().length, tot = BT.lignes().length;
     const texte = tot ? (n === tot ? `${tot} talks` : `${n} talks sur ${tot}`) : '\u2014';
@@ -1305,23 +1321,47 @@
       cel(typeof t.parution_marge_h === 'number'
         ? (t.parution_marge_h ? `± ${BT.nb(t.parution_marge_h, 0)} h` : 'exacte')
         : 'indéterminée');
-      const choix = document.createElement('select');
-      choix.className = 'dash-select bt-theme';
-      choix.setAttribute('aria-label', `Thématique de « ${t.titre} »`);
-      choix.replaceChildren(...themesOptions(BT.lignes()).map((nom) => new Option(nom, nom)));
-      choix.value = t.theme;
-      choix.title = themesChoisis[t.id]
-        ? `Posée à la main. Le classement disait « ${t.theme_calcule} ».`
-        : 'Thématique trouvée par mots-clés. Changez-la si elle se trompe.';
-      choix.onchange = () => {
-        themesPoser(t.id, choix.value === t.theme_calcule ? null : choix.value);
-        t.theme = choix.value;
-        // statistiques et filtres suivent ; le tableau n'est redessiné que si un filtre de
-        // thématique est actif (la ligne peut alors sortir de la liste)
+      // les tags : une étiquette par tag, chacune avec sa croix, puis un menu
+      // pour en ajouter tant qu'on n'en a pas trois
+      const boite = document.createElement('div');
+      boite.className = 'bt-tags';
+      const poser = (liste) => {
+        t.tags = liste;
+        // une liste identique au classement n'est pas un choix : on l'efface,
+        // sinon le talk cesserait de suivre les mots-clés sans raison
+        themesPoser(t.id, memeListe(liste, t.tags_calcules) ? [] : liste);
         if (document.querySelector('select[data-draw="f_theme"]')?.value) dash.tout();
         else dash.toutSauf('tableau');
       };
-      cel(choix, 'bt-cel-theme');
+      t.tags.forEach((nom) => {
+        const puce = document.createElement('span');
+        puce.className = 'bt-tag';
+        puce.append(nom);
+        const croix = document.createElement('button');
+        croix.type = 'button';
+        croix.className = 'bt-tag-x';
+        croix.textContent = '×';
+        croix.title = `Retirer « ${nom} »`;
+        croix.setAttribute('aria-label', `Retirer le tag ${nom} de « ${t.titre} »`);
+        croix.onclick = () => poser(t.tags.filter((x) => x !== nom));
+        puce.appendChild(croix);
+        boite.appendChild(puce);
+      });
+      if (t.tags.length < MAX_TAGS) {
+        const ajout = document.createElement('select');
+        ajout.className = 'dash-select bt-tag-plus';
+        ajout.setAttribute('aria-label', `Ajouter un tag à « ${t.titre} »`);
+        ajout.title = themesChoisis[t.id]
+          ? `Posés à la main. Le classement disait « ${t.tags_calcules.join(' · ') || 'rien'} ».`
+          : 'Tags trouvés par mots-clés. Changez-les s\'ils se trompent.';
+        const libres = themesOptions(BT.lignes()).filter((nom) => !t.tags.includes(nom));
+        ajout.replaceChildren(new Option(t.tags.length ? '+' : '+ tag', ''),
+          ...libres.map((nom) => new Option(nom, nom)));
+        ajout.value = '';
+        ajout.onchange = () => { if (ajout.value) poser([...t.tags, ajout.value]); };
+        boite.appendChild(ajout);
+      }
+      cel(boite, 'bt-cel-theme');
       cel(t.intervenant_affiche || '—');
       cel(BT.jour(t.complet_le));
       cel(typeof t.complet_marge_h === 'number' ? `± ${BT.nb(t.complet_marge_h, 0)} h`
