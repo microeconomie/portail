@@ -722,6 +722,7 @@
   // à Échap, et au défilement : le tableau défile dans son propre cadre, et un panneau qui
   // reste en place pendant que sa ligne s'en va montre la couleur d'un autre tag.
   let panneau = null;
+  let ouvertA = 0;
   function fermerPanneau() { if (panneau) { panneau.remove(); panneau = null; } }
   function ouvrirPanneau(ancre, remplir) {
     const rouvre = panneau && panneau.dataset.ancre === ancre.dataset.cle;
@@ -739,11 +740,20 @@
     p.style.left = `${x}px`;
     p.style.top = `${(dessous ? r.bottom + 4 : r.top - haut - 4) + scrollY}px`;
     panneau = p;
-    p.querySelector('input,button')?.focus();
+    ouvertA = performance.now();
+    // sans preventScroll, la mise au point fait défiler le cadre du tableau, ce qui
+    // referme aussitôt le panneau par la règle ci-dessous
+    p.querySelector('input,button')?.focus({ preventScroll: true });
   }
   addEventListener('pointerdown', (e) => { if (panneau && !panneau.contains(e.target)) fermerPanneau(); }, true);
   addEventListener('keydown', (e) => { if (e.key === 'Escape') fermerPanneau(); });
-  addEventListener('scroll', fermerPanneau, true);
+  // le tableau défile dans son cadre : un panneau resté en place montrerait la couleur
+  // d'un autre tag. Mais la liste des tags défile elle aussi, et le quart de seconde qui
+  // suit l'ouverture appartient encore à la mise en place.
+  addEventListener('scroll', (e) => {
+    if (!panneau || panneau.contains(e.target) || performance.now() - ouvertA < 250) return;
+    fermerPanneau();
+  }, true);
 
   const pastille = (nom) => {
     const d = document.createElement('span');
