@@ -379,15 +379,15 @@
           <tr>
             <th data-field="titre" data-tri="titre">Talk</th>
             <th data-field="organisateur" data-tri="organisateur">Organisateur</th>
-            <th data-field="date_event" data-tri="date_event">Date du talk</th>
+            <th data-field="parution" data-tri="parution">Date de parution</th>
+            <th data-field="parution_marge_h" data-tri="parution_marge_h">± parution</th>
             <th data-field="theme" data-tri="theme">Thématique</th>
             <th data-field="intervenant" data-tri="intervenant">Intervenant</th>
-            <th data-field="parution" data-tri="parution">Parution</th>
-            <th data-field="parution_marge_h" data-tri="parution_marge_h">± parution</th>
             <th data-field="complet_le" data-tri="complet_le">Complet le</th>
             <th data-field="complet_marge_h" data-tri="complet_marge_h">± complet</th>
             <th data-field="jours_avant_complet" data-tri="jours_avant_complet">Jours</th>
             <th data-field="remplissage_pct" data-tri="remplissage_pct">Remplissage</th>
+            <th data-field="date_event" data-tri="date_event">Date du talk</th>
             <th data-field="statut" data-tri="statut">Statut</th>
           </tr>
         </thead>
@@ -1229,7 +1229,7 @@
 
 <script>
   // ---- base filtrable ----
-  const F = { orga: '', theme: '', statut: '', q: '', tri: 'date_event', sens: -1 };
+  const F = { orga: '', theme: '', statut: '', q: '', tri: 'parution', sens: -1 };
 
   const filtre = () => {
     const q = F.q.trim().toLowerCase();
@@ -1299,7 +1299,12 @@
         cel(t.titre, 'bt-titre');
       }
       cel(t.organisateur);
-      cel(BT.jour(t.date_event));
+      // la date de parution colle à l'organisateur, et sa marge la suit : les
+      // deux dates du tableau se confondaient quand elles se touchaient
+      cel(BT.jour(t.parution));
+      cel(typeof t.parution_marge_h === 'number'
+        ? (t.parution_marge_h ? `± ${BT.nb(t.parution_marge_h, 0)} h` : 'exacte')
+        : 'indéterminée');
       const choix = document.createElement('select');
       choix.className = 'dash-select bt-theme';
       choix.setAttribute('aria-label', `Thématique de « ${t.titre} »`);
@@ -1318,10 +1323,6 @@
       };
       cel(choix, 'bt-cel-theme');
       cel(t.intervenant_affiche || '—');
-      cel(BT.jour(t.parution));
-      cel(typeof t.parution_marge_h === 'number'
-        ? (t.parution_marge_h ? `± ${BT.nb(t.parution_marge_h, 0)} h` : 'exacte')
-        : 'indéterminée');
       cel(BT.jour(t.complet_le));
       cel(typeof t.complet_marge_h === 'number' ? `± ${BT.nb(t.complet_marge_h, 0)} h`
         : (t.complet_le ? 'indéterminée' : '—'));
@@ -1356,6 +1357,7 @@
         : (typeof t.capacite === 'number'
           ? `${BT.nb(t.inscrits)} inscrits sur ${BT.nb(t.capacite)}`
           : `${BT.nb(t.inscrits)} inscrits`));
+      cel(BT.jour(t.date_event));
       const p = document.createElement('span');
       const STATUTS = {
         'complet': ['Complet', 'oui'],
