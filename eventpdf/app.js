@@ -8,7 +8,7 @@ const URL_SB='https://rwsfkihoudtfobeiumrx.supabase.co';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ3c2ZraWhvdWR0Zm9iZWl1bXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3OTM2NzQsImV4cCI6MjA5MjM2OTY3NH0._psSFL4bQI8nIoWxb1D9Qpfj3eVq56yV-Z3xUB6s9B4';
 const TOKEN_KEY='sb-rwsfkihoudtfobeiumrx-auth-token'; // clé par défaut, commune à toutes les apps du portail
 const MAX=30,PAGE=6,MAX_SIZE=10485760,BUCKET='eventpdf-files';
-const Store=window.EPStore,Pdf=window.EPPdf,W=window.EPWallet;
+const Store=window.EPStore,Pdf=window.EPPdf,W=window.EPWallet,Read=window.EPRead;
 // réseau qui traîne (cave, métro) : on abandonne au lieu d'attendre indéfiniment
 const sb=window.supabase.createClient(URL_SB,KEY,{global:{fetch:(u,o={})=>{
   const c=new AbortController(),t=setTimeout(()=>c.abort(),String(u).includes('/storage/')?120000:15000);
@@ -336,6 +336,7 @@ function openForm(d,setup){
         ${spent?`<p class="muted small">Déjà utilisé : ${esc(W.fmt(d,spent))}. Pour changer de type de suivi, annule d'abord les déductions.</p>`:''}
       </fieldset>
       <label>Date d'expiration<input type="date" id="exp" value="${esc(d?d.expires_on:'')}"></label>
+      <div class="dread" id="dread" role="status" hidden></div>
       <p class="err" id="ferr" role="alert" hidden></p>
       <button class="btn main" id="save">${d?'Enregistrer':'Ajouter'}</button>
     </form>
@@ -357,24 +358,50 @@ function openForm(d,setup){
   const say=(m,c)=>{$('lmsg').innerHTML=m;$('lmsg').className='linkmsg '+(c||'');$('lmsg').hidden=!m;};
   const got=(h,u)=>{if(shown)URL.revokeObjectURL(shown);shown=u||null;$('fileTxt').innerHTML=h;$('fileTxt').hidden=!h;};
   let wait,shown=null,conv=null;
+  /* date lue sur le document : proposée tant que la date n'a pas été réglée à la main */
+  let rd=null,mine=!!d,autoExp='';
+  const say2=h=>{$('dread').innerHTML=h;$('dread').hidden=!h;};
+  const setExp=x=>{autoExp=$('exp').value=iso(Read.expiry(x,val('type')));mine=false;};
+  const paintDate=()=>{
+    if(!rd||!rd.hits)return;
+    const t=val('type'),gift=Read.GIFT.includes(t),c=Read.choose(rd.hits,t),b=rd.pick?{date:rd.pick}:c.best;
+    if(b&&!mine)setExp(b.date);
+    else if(!b&&!mine&&autoExp&&$('exp').value===autoExp)autoExp=$('exp').value='';
+    const all=[c.best,...c.others].filter(Boolean),on=b&&!mine,rest=all.filter(x=>!on||+x.date!==+b.date).slice(0,3);
+    say2((on?`<p>${ico('check')}${c.best&&c.best.calc&&!rd.pick?'Validité calculée depuis la date d\'achat':gift?'Date limite lue sur le document':`Date lue : <b>${esc(fDate(iso(b.date)))}</b>, expiration le lendemain`}. Vérifie-la.</p>`
+      :all.length?'':"<p>Aucune date trouvée sur le document, indique-la à la main.</p>")
+      +(rest.length?`<p>${on?'Autres dates lues :':'Dates lues sur le document :'}</p><div class="dates">${rest.map(x=>`<button type="button" data-date="${+x.date}">${esc(fDate(iso(x.date)))}</button>`).join('')}</div>`:''));
+    $('dread').querySelectorAll('[data-date]').forEach(x=>x.onclick=()=>{rd.pick=new Date(+x.dataset.date);mine=false;bad('');paintDate();});
+  };
+  const readDate=f=>{
+    const me=rd={hits:null,pick:null};say2('<p>Lecture de la date…</p>');
+    const slow=new Promise((_,ko)=>setTimeout(()=>ko(new Error('trop long')),60000));
+    me.done=f.arrayBuffer().then(b=>Promise.race([Read.hits(b,()=>{if(rd===me&&$('dread'))say2('<p>Lecture de la date sur l\'image, quelques secondes…</p>');}),slow]))
+      .then(h=>{if(rd!==me||!$('dread'))return;me.hits=h;paintDate();})
+      .catch(()=>{if(rd===me&&$('dread')){Read.stop();rd=null;say2("<p>Je n'ai pas pu lire la date, indique-la à la main.</p>");}});
+  };
+  const noDate=()=>{if(!rd)return;rd=null;Read.stop();say2('');if(!mine&&$('exp').value===autoExp)$('exp').value='';autoExp='';};
+  $('exp').addEventListener('input',()=>{mine=!!$('exp').value;bad('');paintDate();});
+  $sheet.querySelectorAll('[name=type]').forEach(x=>x.addEventListener('change',paintDate));
   const setFile=f=>{picked=f;bad('');const img=f.type==='image/jpeg',u=img?URL.createObjectURL(f):null;
     got(`${img?`<img src="${u}" alt="">`:ico('check')}<div><b>${img?'Photo prête':esc(f.name)}</b><small>${size(f.size)}</small></div>`,u);
     // « IMG_1010 » n'est pas un nom utile : on laisse le champ à remplir
-    const n=cleanName(f.name);if(!/^(img|image|dsc|dscn|pxl|photo|screenshot|whatsapp|capture|fullsizerender)([ _\-\d(]|$)|^[\da-f -]{12,}$/i.test(n))suggest(n);};
+    const n=cleanName(f.name);if(!/^(img|image|dsc|dscn|pxl|photo|screenshot|whatsapp|capture|fullsizerender)([ _\-\d(]|$)|^[\da-f -]{12,}$/i.test(n))suggest(n);
+    readDate(f);};
   const pickFile=async f=>{
     const pdf=/\.pdf$/i.test(f.name)||f.type==='application/pdf';
     if(!pdf&&!/^image\//.test(f.type)&&!/\.(jpe?g|png|heic|heif|webp|gif|avif)$/i.test(f.name))return bad('Seuls les PDF et les photos sont acceptés.');
     clearTimeout(wait);link=null;look=null;$('link').value='';say('');mode(pdf?'pdf':'photo');bad('');
     if(pdf){conv=null;return setFile(f);}
-    picked=null;got('<div><b>Préparation de la photo…</b></div>');
+    picked=null;noDate();got('<div><b>Préparation de la photo…</b></div>');
     const me=conv=Pdf.photo(f).then(j=>{if(conv===me&&$('fileTxt')){conv=null;setFile(j);}}).catch(()=>{if(conv===me&&$('fileTxt')){conv=null;got('');mode('');bad("Cette photo n'est pas lisible ici. Essaie en JPEG ou en PNG, ou depuis ton iPhone.");}});
     return me;};
   ['file','photo'].forEach(i=>{$(i).onchange=()=>{const f=$(i).files[0];if(f)pickFile(f);};$(i).onclick=()=>{$(i).value='';};}); // vidé avant : rechoisir le même fichier doit compter
-  $('linkBtn').onclick=()=>{mode('link');if(picked||conv){picked=null;conv=null;got('');}$('link').focus();};
+  $('linkBtn').onclick=()=>{mode('link');if(picked||conv){picked=null;conv=null;got('');noDate();}$('link').focus();};
   const start=()=>{
     clearTimeout(wait);const raw=$('link').value.trim(),url=normLink(raw);
     if(look&&look.url===url&&url)return look.done;
-    if(picked||conv){picked=null;conv=null;got('');}
+    if(picked||conv){picked=null;conv=null;got('');noDate();}
     link=null;look=null;bad('');
     if(!raw||d&&raw===d.link_url){say('');return;}
     if(!url){say("Ce lien n'est pas valide.",'ko');return;}
@@ -394,6 +421,7 @@ function openForm(d,setup){
     if(conv){busy($('save'),true,'Préparation de la photo…');await conv;busy($('save'),false,d?'Enregistrer':'Ajouter');if(!picked)return;}
     if(!$('lk').hidden&&$('link').value.trim()){const p=start();if(p&&!picked&&!link){busy($('save'),true,'Vérification du lien…');await p;busy($('save'),false,d?'Enregistrer':'Ajouter');}
       if(!normLink($('link').value))return bad("Ce lien n'est pas valide.");}
+    if(!$('exp').value&&rd&&!rd.hits&&$('name').value.trim()){busy($('save'),true,'Lecture de la date…');await rd.done;busy($('save'),false,d?'Enregistrer':'Ajouter');}
     const name=$('name').value.trim(),exp=$('exp').value;type=val('type');
     if(!d&&!picked&&!link)return bad($('lk').hidden?'Choisis un PDF, une photo ou un lien.':'Colle un lien.');
     if(d&&d.link_url&&!picked&&!$('link').value.trim())return bad('Colle un lien, ou choisis un PDF ou une photo.');
@@ -411,7 +439,7 @@ function openForm(d,setup){
     if(!d&&daysLeft(exp)<0)return bad('Cette date est déjà passée.');
     bad('');const b=$('save');busy(b,true,'Enregistrement…');
     try{const id=await lock(()=>save(d,{name,type,expires_on:exp,...w},picked,link));if(filter&&type!==filter)filter='';const pushed=!!(picked||link)&&await announce(id);
-      delete $sheet.dataset.busy;$sheet.close();toast((d?'Modifications enregistrées':link?'Lien ajouté':'Ajouté, lisible sans réseau')+(pushed?' et envoyé à tes autres appareils.':'.'));}
+      delete $sheet.dataset.busy;$sheet.close();toast((d?'Modifications enregistrées':link?'Lien ajouté':'Ajouté, lisible sans réseau')+(pushed?' et envoyé à tes autres appareils.':'.')+(!mine&&autoExp?` Expiration : ${fDate(exp)}.`:''));}
     catch(x){busy(b,false,d?'Enregistrer':'Ajouter');bad(x.friendly||errMsg(x));}
     renderHome();
   };
@@ -656,7 +684,7 @@ async function resume(){
    de lire un PDF, de remplir un formulaire ou de se connecter */
 let stale=false;
 function reloadIfStale(){if(stale&&!view&&!$sheet.open&&screen!=='login'){stale=false;location.reload();}}
-$sheet.addEventListener('close',()=>setTimeout(reloadIfStale,4500));
+$sheet.addEventListener('close',()=>{Read.stop();setTimeout(reloadIfStale,4500);});
 window.addEventListener('popstate',()=>setTimeout(reloadIfStale,500));
 
 async function offlineShell(){
