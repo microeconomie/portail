@@ -671,7 +671,10 @@
   // La couleur appartient au tag, pas au talk : une teinte enregistrée dans le portail
   // (bn_tag_couleurs). Sans choix, elle se déduit du nom, de sorte que chaque tag ait déjà
   // sa couleur et que deux écrans montrent la même sans rien avoir à enregistrer.
-  const TEINTES = [6, 28, 44, 76, 100, 140, 168, 190, 212, 248, 276, 318];
+  // douze teintes à choisir, régulières sur la roue ; la couleur d'origine d'un tag,
+  // elle, vient de son rang et tombe rarement dessus : le panneau offre donc aussi
+  // d'y revenir, seule façon d'effacer un choix
+  const TEINTES = Array.from({ length: 12 }, (_, i) => i * 30);
   let teintesPosees = {};
 
   // Sans choix, la teinte vient du rang du tag dans le vocabulaire, réparti sur toute la
@@ -680,8 +683,9 @@
   // les tags parents (Crime et Justice, Psychologie et Développement personnel) se suivent
   // aussi en couleur. Contrepartie : ajouter un tag au vocabulaire décale les teintes des
   // suivants ; une couleur posée à la main, elle, ne bouge pas.
-  function teinte(nom) {
-    if (nom in teintesPosees) return teintesPosees[nom];
+  const teinte = (nom) => (nom in teintesPosees ? teintesPosees[nom] : teinteDeRang(nom));
+
+  function teinteDeRang(nom) {
     const rang = themesListe.indexOf(nom);
     if (rang < 0) {     // tag hors vocabulaire : son nom tient lieu de rang
       let h = 0;
@@ -697,13 +701,16 @@
     teintesPosees = Object.fromEntries(data.map((r) => [r.tag, r.teinte]));
   }
 
+  // valeur nulle : on efface le choix, et le tag revient à la teinte de son rang
   async function teintePoser(nom, valeur) {
     const session = await SESSION;
     const avant = nom in teintesPosees ? teintesPosees[nom] : null;
-    teintesPosees[nom] = valeur;
+    if (valeur === null) delete teintesPosees[nom]; else teintesPosees[nom] = valeur;
     dash.tout();
-    const r = await SB.from('bn_tag_couleurs').upsert({
-      owner: session.user.id, tag: nom, teinte: valeur, updated_at: new Date().toISOString() });
+    const r = valeur === null
+      ? await SB.from('bn_tag_couleurs').delete().eq('tag', nom)
+      : await SB.from('bn_tag_couleurs').upsert({
+        owner: session.user.id, tag: nom, teinte: valeur, updated_at: new Date().toISOString() });
     if (r.error) {
       if (avant === null) delete teintesPosees[nom]; else teintesPosees[nom] = avant;
       themesErreur = 'Couleur non enregistrée : ' + r.error.message;
@@ -783,6 +790,16 @@
         grille.appendChild(c);
       });
       p.append(titre, grille);
+      if (nom in teintesPosees) {
+        const origine = document.createElement('button');
+        origine.type = 'button';
+        origine.className = 'bt-pop-item';
+        origine.append(Object.assign(document.createElement('span'), {
+          className: 'bt-pop-pastille' }), 'Couleur d\u2019origine');
+        origine.firstChild.style.setProperty('--t', teinteDeRang(nom));
+        origine.onclick = () => { fermer(); teintePoser(nom, null); };
+        p.append(origine);
+      }
       if (surRetrait) {
         const sep = document.createElement('hr');
         sep.className = 'bt-pop-sep';
