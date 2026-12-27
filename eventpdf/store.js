@@ -42,6 +42,7 @@ return{
   meta:id=>tx(['meta'],'readonly',t=>t.objectStore('meta').get(id)),
   putMeta:m=>tx(['meta'],'readwrite',t=>{t.objectStore('meta').put(m);}),
   putFile:({id,path,buf,thumb})=>tx(['files','meta'],'readwrite',t=>{t.objectStore('files').put({id,path,buf});t.objectStore('meta').put({id,path,thumb});}),
+  dropFile:id=>tx(['files','meta'],'readwrite',t=>{['files','meta'].forEach(s=>t.objectStore(s).delete(id));}),
   remove:id=>tx(['docs','files','meta'],'readwrite',t=>{['docs','files','meta'].forEach(s=>t.objectStore(s).delete(id));}),
   wipe:()=>tx(['docs','files','meta','kv'],'readwrite',t=>{['docs','files','meta','kv'].forEach(s=>t.objectStore(s).clear());})
 };

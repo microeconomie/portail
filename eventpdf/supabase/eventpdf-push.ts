@@ -1,4 +1,4 @@
-// EventPDF : prévient les autres appareils du compte qu'un PDF vient d'être ajouté ou remplacé.
+// EventPDF : prévient les autres appareils du compte qu'un PDF ou un lien vient d'être ajouté ou remplacé.
 // Le message push (chiffré de bout en bout) contient la fiche et un lien temporaire : l'appareil
 // télécharge le PDF en arrière-plan sans avoir besoin d'être connecté.
 // Actions : key, subscribe, unsubscribe, test, notify. Déployée sans verify_jwt : l'identité est vérifiée ici.
@@ -92,15 +92,19 @@ Deno.serve(async (req) => {
     if (b.action === "notify") {
       const others = subs.filter((s) => s.endpoint !== b.endpoint);
       if (!others.length) return json({ sent: 0, statuses: [] });
-      const { data: row, error } = await me.from("ep_documents").select("id,slot,name,type,expires_on,file_path,file_size,created_at,benefit_kind,benefit_unit,benefit_initial,ep_uses(amount)").eq("id", b.id).maybeSingle();
+      const { data: row, error } = await me.from("ep_documents").select("id,slot,name,type,expires_on,file_path,file_size,link_url,created_at,benefit_kind,benefit_unit,benefit_initial,ep_uses(amount)").eq("id", b.id).maybeSingle();
       if (error) throw error;
       if (!row) return json({ error: "PDF introuvable" }, 404);
-      // message limité à 4 Ko : le total utilisé, pas l'historique
+      // message limité à 4 Ko : le total utilisé, pas l'historique ; un lien très long arrivera à la synchro
       const { ep_uses, ...rest } = row;
       const doc = { ...rest, used: ep_uses.reduce((t: number, u: { amount: number }) => t + Number(u.amount), 0) };
-      const { data: l, error: el } = await me.storage.from("eventpdf-files").createSignedUrl(doc.file_path, KEEP);
-      if (el) throw el;
-      return json(await send(others, { t: "doc", uid, doc, url: l.signedUrl }, doc.id.replaceAll("-", "")));
+      let url = null;
+      if (doc.file_path) {
+        const { data: l, error: el } = await me.storage.from("eventpdf-files").createSignedUrl(doc.file_path, KEEP);
+        if (el) throw el;
+        url = l.signedUrl;
+      }
+      return json(await send(others, { t: "doc", uid, doc, url }, doc.id.replaceAll("-", "")));
     }
     return json({ error: "Action inconnue" }, 400);
   } catch (e) {
