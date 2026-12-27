@@ -1,4 +1,5 @@
-/* EventPDF : 30 PDF temporaires au plus (billets, cartes cadeaux…), par pages de 6, lisibles sans réseau.
+/* Drop (ex EventPDF : l'adresse, la base et les noms internes ont gardé l'ancien nom, pour ne pas casser les
+   apps installées) : 30 documents temporaires au plus (PDF, photos, liens), par pages de 6, lisibles sans réseau.
    Principe : on affiche toujours d'abord les copies de l'appareil, puis on synchronise avec Supabase
    (projet aimeri-unique, table ep_documents, bucket privé eventpdf-files). Une absence de réseau ou une
    session expirée ne doit JAMAIS empêcher d'ouvrir un PDF déjà copié. */
@@ -29,13 +30,14 @@ const P={
   calendar:'<rect x="4" y="5.500" width="16" height="14.500" rx="1.500"/><path d="M4 10h16M8 3.500v4M16 3.500v4M9 15l2.200 2.200L15.500 13"/>',
   tag:'<path d="M4 4.500h7.500l8.500 8.500-7 7L4.500 11.500Z"/><path d="M8.300 8.300h.01" stroke-width="3"/>',
   bin:'<path d="M4.5 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5"/>',
+  photo:'<rect x="3.500" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.600"/><path d="m4 17 4.500-4 3 2.500 3.500-4 5 5"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',
   user:'<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20c.8-3.600 3.500-5.500 7-5.500s6.200 1.900 7 5.500"/>',check:'<path d="m5 12.500 4.500 4.500L19 7.500"/>',cloud:'<path d="M7 18.500a4 4 0 0 1-.500-7.970A5.500 5.500 0 0 1 17.200 9.600 4.500 4.500 0 0 1 17 18.500Z"/>'
 };
 const ico=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 // libellé, icône, libellé du filtre
 const TYPES={billet:['Billet','ticket','Billets'],reservation:['Preuve de réservation','calendar','Réservations'],carte_cadeau:['Carte cadeau','gift','Cartes cadeaux'],avoir:["Avoir / bon d'achat",'tag','Avoirs']};
-const mark=`<div class="mark"><i>${ico('ticket')}</i><h1>EventPDF</h1></div>`;
+const mark=`<div class="mark"><i>${ico('ticket')}</i><h1>Drop</h1></div>`;
 
 let docs=[],trash=[],thumbs={},paths={},uid=null,session=null,online=true,syncing=false,shell=!!(navigator.serviceWorker&&navigator.serviceWorker.controller),screen='',apps=new Set(),filter='';
 
@@ -59,7 +61,7 @@ const isNet=e=>!navigator.onLine||/fetch|network|load failed|abort|timed? ?out/i
 function errMsg(e){
   if(isNet(e))return'Pas de réseau : réessaie une fois connecté.';
   if(e.code==='P0001')return e.message; // refus expliqué par la base (solde insuffisant…)
-  if(/maximum allowed size|too large/i.test(e.message||''))return'Ce PDF dépasse 10 Mo.';
+  if(/maximum allowed size|too large/i.test(e.message||''))return'Ce fichier dépasse 10 Mo.';
   if(e.code==='42501'||/row-level security/i.test(e.message||''))return"Ton compte n'a pas accès à cette action.";
   return'Enregistrement impossible : '+(e.message||e);
 }
@@ -202,18 +204,18 @@ function renderHome(){
     </article>`;};
   // pages de 6 : la dernière est complétée par des places libres ; si tout est plein, une page vide suit
   const cells=list.map(card),add=Math.min(free,PAGE-cells.length%PAGE);
-  for(let i=0;i<add;i++)cells.push(`<button class="card empty" data-add aria-label="Ajouter un PDF ou un lien">${ico('plus')}${i===0?'<span>Ajouter</span>':''}</button>`);
+  for(let i=0;i<add;i++)cells.push(`<button class="card empty" data-add aria-label="Ajouter un PDF, une photo ou un lien">${ico('plus')}${i===0?'<span>Ajouter</span>':''}</button>`);
   const pages=[];for(let i=0;i<cells.length;i+=PAGE)pages.push(`<section class="grid" aria-label="Page ${i/PAGE+1}">${cells.slice(i,i+PAGE).join('')}</section>`);
   const chip=(k,t,n)=>`<button data-filter="${k}" aria-pressed="${filter===k}">${t} <span>${n}</span></button>`;
   const chips=all.length?`<nav class="chips" id="chips" aria-label="Afficher">${chip('','Tous',all.length)}${Object.entries(TYPES).map(([k,v])=>[k,v[2],all.filter(d=>d.type===k).length]).filter(x=>x[2]).map(x=>chip(...x)).join('')}</nav>`:'';
   const y=window.scrollY,cx=$('chips')?$('chips').scrollLeft:0;
-  $app.innerHTML=`<header class="top" id="top"><div class="row">${mark}<div class="right">${trash.length?`<button class="round" id="bin" aria-label="Corbeille, ${trash.length} PDF">${ico('bin')}<em>${trash.length}</em></button>`:''}<button class="round" id="acct" aria-label="Mon compte">${ico('user')}</button></div></div>
+  $app.innerHTML=`<header class="top" id="top"><div class="row">${mark}<div class="right">${trash.length?`<button class="round" id="bin" aria-label="Corbeille, ${trash.length} élément${trash.length>1?'s':''}">${ico('bin')}<em>${trash.length}</em></button>`:''}<button class="round" id="acct" aria-label="Mon compte">${ico('user')}</button></div></div>
     <div class="row sub"><span class="count">${all.length} sur ${MAX}</span><p id="status"></p></div>${chips}</header>
-    ${!session&&!localStorage.getItem(TOKEN_KEY)?`<div class="banner"><p>Ta session a expiré. Tes PDF restent lisibles ici, reconnecte-toi pour les modifier.</p><button class="btn" id="relog">Me reconnecter</button></div>`:''}
-    ${isIOS&&!standalone?`<div class="banner"><p><b>Pour l'ouvrir sans réseau :</b> dans Safari, touche Partager puis « Sur l'écran d'accueil », et ouvre EventPDF depuis cette icône.</p></div>`:''}
-    ${canPush&&standalone&&session&&Notification.permission==='default'&&!localStorage.getItem(LATER)?`<div class="banner"><p><b>Copie automatique :</b> un PDF ajouté depuis ton ordi arrive ici tout seul, même app fermée. Une notification te prévient à chaque fois.</p><div class="two"><button class="btn" id="pLater">Plus tard</button><button class="btn main" id="pOn">Activer</button></div></div>`:''}
+    ${!session&&!localStorage.getItem(TOKEN_KEY)?`<div class="banner"><p>Ta session a expiré. Tes documents restent lisibles ici, reconnecte-toi pour les modifier.</p><button class="btn" id="relog">Me reconnecter</button></div>`:''}
+    ${isIOS&&!standalone?`<div class="banner"><p><b>Pour l'ouvrir sans réseau :</b> dans Safari, touche Partager puis « Sur l'écran d'accueil », et ouvre Drop depuis cette icône.</p></div>`:''}
+    ${canPush&&standalone&&session&&Notification.permission==='default'&&!localStorage.getItem(LATER)?`<div class="banner"><p><b>Copie automatique :</b> un document ajouté depuis ton ordi arrive ici tout seul, même app fermée. Une notification te prévient à chaque fois.</p><div class="two"><button class="btn" id="pLater">Plus tard</button><button class="btn main" id="pOn">Activer</button></div></div>`:''}
     ${pages.join('')}
-    ${free<=0?`<p class="note">Tes ${MAX} places sont prises. Supprime ${past?'un PDF expiré':'un PDF'} pour en ajouter un autre.</p>`:''}
+    ${free<=0?`<p class="note">Tes ${MAX} places sont prises. Supprime ${past?'un document expiré':'un document'} pour en ajouter un autre.</p>`:''}
     ${pages.length>1?`<div class="dots" id="dots" aria-hidden="true">${pages.map(()=>'<i></i>').join('')}</div>`:''}`;
   paintStatus(); // avant la mesure de l'en-tête
   document.documentElement.style.setProperty('--head',$('top').offsetHeight+'px');
@@ -251,7 +253,7 @@ function renderLogin(err,mail){
       <label>Mot de passe<input type="password" id="pwd" autocomplete="current-password"></label>
       ${err?`<p class="err" role="alert">${esc(err)}</p>`:''}
       <button class="btn main" id="go">Se connecter</button>
-      ${docs.length?'<button type="button" class="btn" id="back">Revenir à mes PDF</button>':''}
+      ${docs.length?'<button type="button" class="btn" id="back">Revenir à mes documents</button>':''}
     </form></section>`;
   if($('back'))$('back').onclick=renderHome;
   $('lf').onsubmit=async e=>{e.preventDefault();
@@ -264,7 +266,7 @@ function renderLogin(err,mail){
 }
 function renderDenied(){
   screen='denied';
-  $app.innerHTML=`<section class="login">${mark}<p>Ce compte n'a pas accès à EventPDF.</p><button class="btn" id="out">Utiliser un autre compte</button></section>`;
+  $app.innerHTML=`<section class="login">${mark}<p>Ce compte n'a pas accès à Drop.</p><button class="btn" id="out">Utiliser un autre compte</button></section>`;
   $('out').onclick=logout;
 }
 async function logout(){
@@ -283,9 +285,9 @@ function openAccount(){
   showSheet(`${sheetHead('Mon compte')}
     ${session?`<p class="muted">${esc(session.user.email)}</p>`:''}
     ${apps.size-(apps.has('admin')?1:0)>1?'<a class="btn" href="/portail/">Ouvrir le Portail</a>':''}
-    ${!canPush||!session?'':Notification.permission==='denied'?'<p class="muted small">Copie automatique bloquée : autorise les notifications d\'EventPDF dans les réglages de cet appareil.</p>':Notification.permission==='granted'&&!pushFail?`<p class="state">${ico('check')}Copie automatique active sur cet appareil</p>`:'<button class="btn" id="push">Activer la copie automatique</button>'}
+    ${!canPush||!session?'':Notification.permission==='denied'?'<p class="muted small">Copie automatique bloquée : autorise les notifications de Drop dans les réglages de cet appareil.</p>':Notification.permission==='granted'&&!pushFail?`<p class="state">${ico('check')}Copie automatique active sur cet appareil</p>`:'<button class="btn" id="push">Activer la copie automatique</button>'}
     <button class="btn danger" id="out">Se déconnecter</button>
-    <p class="muted small">Se déconnecter efface les copies de cet appareil. Tes PDF restent enregistrés sur ton compte.</p>`);
+    <p class="muted small">Se déconnecter efface les copies de cet appareil. Tes documents restent enregistrés sur ton compte.</p>`);
   if($('push'))$('push').onclick=()=>{$sheet.close();enablePush();};
   $('out').onclick=()=>{$sheet.close();logout();};
 }
@@ -310,15 +312,20 @@ async function lookLink(url){
 }
 const size=n=>n<1048576?Math.max(1,Math.round(n/1024))+' Ko':(n/1048576).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Mo';
 
-const cleanName=n=>n.replace(/\.pdf$/i,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
+const cleanName=n=>n.replace(/\.(pdf|jpe?g|png|heic|heif|webp|gif|avif)$/i,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
 function openForm(d,setup){
-  if(!session)return toast(localStorage.getItem(TOKEN_KEY)?'Pas de réseau : tu peux lire tes PDF, pas les modifier.':'Reconnecte-toi pour modifier tes PDF.');
+  if(!session)return toast(localStorage.getItem(TOKEN_KEY)?'Pas de réseau : tu peux lire tes documents, pas les modifier.':'Reconnecte-toi pour modifier tes documents.');
   let picked=null,link=null,look=null,autoName='',type=d?d.type:filter||'billet';
   const spent=d?W.used(d):0,kind=d?d.benefit_kind||(setup?'euro':''):'euro';
   showSheet(`${sheetHead(d?'Modifier':'Ajouter')}
     <form id="df" novalidate>
-      <label class="pick"><input type="file" id="file" accept="application/pdf,.pdf"><span id="fileTxt">${ico('file')}<b>${d&&d.file_path?'Remplacer le PDF':'Choisir un PDF'}</b><small><span class="dnd">ou glisse-le ici, </span>10 Mo maximum</small></span></label>
-      <label>Ou colle un lien<input id="link" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…" value="${esc(d&&d.link_url||'')}"></label>
+      <fieldset><legend>${d?'Remplacer par':'Que veux-tu ajouter ?'}</legend><div class="src">
+        <label><input type="file" id="file" accept="application/pdf,.pdf"><span>${ico('file')}PDF</span></label>
+        <label><input type="file" id="photo" accept="image/*"><span>${ico('photo')}Photo</span></label>
+        <button type="button" id="linkBtn" aria-controls="lk"><span>${ico('link')}Lien</span></button></div>
+        <p class="dnd">ou glisse un fichier ou un lien n'importe où dans la page</p></fieldset>
+      <div class="got" id="fileTxt" role="status" hidden></div>
+      <label id="lk" hidden>Lien<input id="link" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…" value="${esc(d&&d.link_url||'')}"></label>
       <p class="linkmsg" id="lmsg" role="status" hidden></p>
       <label>Nom<input id="name" maxlength="60" autocomplete="off" value="${esc(d?d.name:'')}" placeholder="Concert, musée, train…"></label>
       <fieldset><legend>Type</legend><div class="seg">${Object.entries(TYPES).map(([k,[l,i]])=>`<label class="t-${k}"><input type="radio" name="type" value="${k}" ${k===type?'checked':''}><span>${ico(i)}${l}</span></label>`).join('')}</div></fieldset>
@@ -341,20 +348,33 @@ function openForm(d,setup){
   $sheet.querySelectorAll('[name=type],[name=kind]').forEach(x=>x.addEventListener('change',()=>{bad('');paintWl();}));
   $('unit').oninput=()=>{bad('');paintWl();};$('init').oninput=()=>bad('');paintWl();
   if(setup)$('wl').scrollIntoView({block:'center'});
-  const idle=$('fileTxt').innerHTML;
+  // une seule source à la fois ; le bouton choisi reste marqué
+  const mode=m=>{[['file','pdf'],['photo','photo']].forEach(([i,k])=>$(i).parentNode.classList.toggle('on',m===k));
+    $('linkBtn').classList.toggle('on',m==='link');$('linkBtn').setAttribute('aria-expanded',m==='link');$('lk').hidden=m!=='link';};
+  mode(d&&d.link_url?'link':'');
   // nom proposé, jamais imposé : un nom saisi à la main n'est pas remplacé
   const suggest=n=>{const v=$('name').value.trim();if(!v||v===autoName){autoName=n;$('name').value=n;}};
   const say=(m,c)=>{$('lmsg').innerHTML=m;$('lmsg').className='linkmsg '+(c||'');$('lmsg').hidden=!m;};
-  const setFile=f=>{
-    if(!/\.pdf$/i.test(f.name)&&f.type!=='application/pdf')return bad('Seuls les PDF sont acceptés.');
-    picked=f;bad('');$('fileTxt').innerHTML=`${ico('check')}<b>${esc(f.name)}</b><small>${size(f.size)}</small>`;suggest(cleanName(f.name));};
-  const pickFile=f=>{setFile(f);if(picked===f){link=null;look=null;$('link').value='';say('');}};
-  $('file').onchange=()=>{const f=$('file').files[0];if(f)pickFile(f);};
-  let wait;
+  const got=(h,u)=>{if(shown)URL.revokeObjectURL(shown);shown=u||null;$('fileTxt').innerHTML=h;$('fileTxt').hidden=!h;};
+  let wait,shown=null,conv=null;
+  const setFile=f=>{picked=f;bad('');const img=f.type==='image/jpeg',u=img?URL.createObjectURL(f):null;
+    got(`${img?`<img src="${u}" alt="">`:ico('check')}<div><b>${img?'Photo prête':esc(f.name)}</b><small>${size(f.size)}</small></div>`,u);
+    // « IMG_1010 » n'est pas un nom utile : on laisse le champ à remplir
+    const n=cleanName(f.name);if(!/^(img|image|dsc|dscn|pxl|photo|screenshot|whatsapp|capture|fullsizerender)([ _\-\d(]|$)|^[\da-f -]{12,}$/i.test(n))suggest(n);};
+  const pickFile=async f=>{
+    const pdf=/\.pdf$/i.test(f.name)||f.type==='application/pdf';
+    if(!pdf&&!/^image\//.test(f.type)&&!/\.(jpe?g|png|heic|heif|webp|gif|avif)$/i.test(f.name))return bad('Seuls les PDF et les photos sont acceptés.');
+    clearTimeout(wait);link=null;look=null;$('link').value='';say('');mode(pdf?'pdf':'photo');bad('');
+    if(pdf){conv=null;return setFile(f);}
+    picked=null;got('<div><b>Préparation de la photo…</b></div>');
+    const me=conv=Pdf.photo(f).then(j=>{if(conv===me&&$('fileTxt')){conv=null;setFile(j);}}).catch(()=>{if(conv===me&&$('fileTxt')){conv=null;got('');mode('');bad("Cette photo n'est pas lisible ici. Essaie en JPEG ou en PNG, ou depuis ton iPhone.");}});
+    return me;};
+  ['file','photo'].forEach(i=>{$(i).onchange=()=>{const f=$(i).files[0];if(f)pickFile(f);};$(i).onclick=()=>{$(i).value='';};}); // vidé avant : rechoisir le même fichier doit compter
+  $('linkBtn').onclick=()=>{mode('link');if(picked||conv){picked=null;conv=null;got('');}$('link').focus();};
   const start=()=>{
     clearTimeout(wait);const raw=$('link').value.trim(),url=normLink(raw);
     if(look&&look.url===url&&url)return look.done;
-    if(picked){picked=null;$('fileTxt').innerHTML=idle;}
+    if(picked||conv){picked=null;conv=null;got('');}
     link=null;look=null;bad('');
     if(!raw||d&&raw===d.link_url){say('');return;}
     if(!url){say("Ce lien n'est pas valide.",'ko');return;}
@@ -363,20 +383,21 @@ function openForm(d,setup){
       if(look!==me||!$('lmsg'))return;
       if(r.kind==='pdf'){setFile(r.file);say(`${ico('check')}PDF trouvé, il sera copié pour être lu sans réseau.`,'ok');return;}
       link=url;suggest(cleanName(new DOMParser().parseFromString(r.title||'','text/html').body.textContent||host(url))); // accents écrits &eacute;
-      say((r.kind==='big'?'Ce PDF dépasse 10 Mo':r.kind==='page'?"Ce lien mène à une page, pas à un PDF":'Impossible de vérifier ce lien (site protégé ou injoignable)')+` : seul le lien sera gardé, il faudra du réseau pour l'ouvrir.${d&&d.file_path?' Il remplacera le PDF actuel.':''}`,'warn');
+      say((r.kind==='big'?'Ce PDF dépasse 10 Mo':r.kind==='page'?"Ce lien ne mène pas à un PDF":'Impossible de vérifier ce lien (site protégé ou injoignable)')+` : seul le lien sera gardé, il faudra du réseau pour l'ouvrir.${d&&d.file_path?' Il remplacera le document actuel.':''}`,'warn');
     });};
   $('link').oninput=()=>{clearTimeout(wait);wait=setTimeout(start,700);};
   $('link').onpaste=()=>setTimeout(start,0);$('link').onchange=start;
-  formDrop=x=>{if($sheet.dataset.busy)return;if(x.file)pickFile(x.file);else{$('link').value=x.url;start();}};
+  formDrop=x=>{if($sheet.dataset.busy)return;if(x.file)pickFile(x.file);else{mode('link');$('link').value=x.url;start();}};
   const busy=(b,on,t)=>{b.disabled=on;b.textContent=t;if(on)$sheet.dataset.busy='1';else delete $sheet.dataset.busy;};
   $('df').onsubmit=async e=>{e.preventDefault();
     if($('save').disabled)return;
-    if($('link').value.trim()){const p=start();if(p&&!picked&&!link){busy($('save'),true,'Vérification du lien…');await p;busy($('save'),false,d?'Enregistrer':'Ajouter');}
+    if(conv){busy($('save'),true,'Préparation de la photo…');await conv;busy($('save'),false,d?'Enregistrer':'Ajouter');if(!picked)return;}
+    if(!$('lk').hidden&&$('link').value.trim()){const p=start();if(p&&!picked&&!link){busy($('save'),true,'Vérification du lien…');await p;busy($('save'),false,d?'Enregistrer':'Ajouter');}
       if(!normLink($('link').value))return bad("Ce lien n'est pas valide.");}
     const name=$('name').value.trim(),exp=$('exp').value;type=val('type');
-    if(!d&&!picked&&!link)return bad('Choisis un PDF ou colle un lien.');
-    if(d&&d.link_url&&!picked&&!$('link').value.trim())return bad('Colle un lien ou choisis un PDF.');
-    if(picked&&picked.size>MAX_SIZE)return bad('Ce PDF dépasse 10 Mo.');
+    if(!d&&!picked&&!link)return bad($('lk').hidden?'Choisis un PDF, une photo ou un lien.':'Colle un lien.');
+    if(d&&d.link_url&&!picked&&!$('link').value.trim())return bad('Colle un lien, ou choisis un PDF ou une photo.');
+    if(picked&&picked.size>MAX_SIZE)return bad('Ce fichier dépasse 10 Mo.');
     if(!name)return bad('Donne-lui un nom.');
     const w={benefit_kind:null,benefit_unit:null,benefit_initial:null},k=W.types.includes(type)?val('kind'):'';
     if(k){
@@ -469,8 +490,8 @@ const purgeIn=d=>Math.max(0,KEEP_DAYS-Math.floor((Date.now()-new Date(d.deleted_
 function openTrash(msg){
   const full=docs.length>=MAX;
   showSheet(`${sheetHead('Corbeille')}
-    <p class="muted small">Chaque PDF est effacé définitivement 30 jours après sa suppression.</p>
-    ${full&&trash.length?'<p class="err">Tes 30 places sont prises : supprime un PDF pour pouvoir en restaurer un.</p>':''}
+    <p class="muted small">Chaque document est effacé définitivement 30 jours après sa suppression.</p>
+    ${full&&trash.length?'<p class="err">Tes 30 places sont prises : supprime un document pour pouvoir en restaurer un.</p>':''}
     ${msg?`<p class="err" role="alert">${esc(msg)}</p>`:''}
     ${trash.length?`<ul class="trash">${trash.map(d=>{const[tl,ti]=TYPES[d.type]||TYPES.billet,n=purgeIn(d);return `<li class="t-${esc(d.type)}">
       <div class="ti">${ico(ti)}<div><b>${esc(d.name)}</b><small>${tl}, ${daysLeft(d.expires_on)<0?'expiré le':'expire le'} ${esc(fDate(d.expires_on))}</small><small>${n<1?"Effacé aujourd'hui":n===1?'Effacé demain':`Effacé dans ${n} jours`}</small></div></div>
@@ -481,11 +502,11 @@ function openTrash(msg){
     if(!$sheet.open)return;
     if(!m&&!trash.length)$sheet.close();else openTrash(m);};
   $sheet.querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>{const d=trash.find(x=>x.id===b.dataset.restore);
-    run(b,'Restauration…',()=>restoreDoc(d),'PDF restauré.').then(()=>{if(docs.some(x=>x.id===d.id)){sync();announce(d.id);}});});
+    run(b,'Restauration…',()=>restoreDoc(d),'Document restauré.').then(()=>{if(docs.some(x=>x.id===d.id)){sync();announce(d.id);}});});
   $sheet.querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>{const d=trash.find(x=>x.id===b.dataset.ask),box=b.parentNode;
     box.innerHTML='<button class="btn" data-no>Annuler</button><button class="btn danger solid" data-yes>Effacer pour toujours</button>';
     box.querySelector('[data-no]').onclick=()=>openTrash();
-    box.querySelector('[data-yes]').onclick=e=>run(e.currentTarget,'Effacement…',()=>eraseDoc(d),'PDF effacé définitivement.');});
+    box.querySelector('[data-yes]').onclick=e=>run(e.currentTarget,'Effacement…',()=>eraseDoc(d),'Document effacé définitivement.');});
 }
 const friendly=m=>Object.assign(new Error(m),{friendly:m});
 
@@ -500,9 +521,10 @@ async function save(d,meta,file,link){
   if(file){
     buf=await file.arrayBuffer();
     try{th=await Pdf.thumb(buf);}
-    catch(e){throw friendly(e&&e.name==='PasswordException'?'Ce PDF est protégé par un mot de passe : enregistre une version sans protection.':"Ce fichier n'est pas un PDF lisible.");}
-    path=`${uid}/${crypto.randomUUID()}.pdf`;
-    const up=await sb.storage.from(BUCKET).upload(path,new Blob([buf],{type:'application/pdf'}),{contentType:'application/pdf'});
+    catch(e){throw friendly(e&&e.name==='PasswordException'?'Ce PDF est protégé par un mot de passe : enregistre une version sans protection.':"Ce fichier n'est pas lisible.");}
+    const [x,m]=Pdf.isImg(buf)?['jpg','image/jpeg']:['pdf','application/pdf'];
+    path=`${uid}/${crypto.randomUUID()}.${x}`;
+    const up=await sb.storage.from(BUCKET).upload(path,new Blob([buf],{type:m}),{contentType:m});
     if(up.error)throw up.error;
   }
   const row={...meta,...(file?{file_path:path,file_size:buf.byteLength,link_url:null}:link?{link_url:link,file_path:null,file_size:null}:{})};
@@ -542,7 +564,7 @@ let view=null,wake=null;
 async function keepAwake(){try{wake=await navigator.wakeLock.request('screen');}catch(_){}}
 async function openViewer(d){
   const v=view={d,zoom:1,doc:null,io:null};
-  $viewer.innerHTML=`<div class="bar"><button class="round" id="vx" aria-label="Fermer">${ico('close')}</button><b>${esc(d.name)}</b><button class="round" id="vz" aria-label="Agrandir">${ico('zoom')}</button><button class="round" id="vs" aria-label="Partager ou enregistrer le PDF">${ico('share')}</button></div><div class="pages" id="pages"><p class="loading">Ouverture…</p></div><div class="foot" id="foot" hidden></div>`;paintViewBal();
+  $viewer.innerHTML=`<div class="bar"><button class="round" id="vx" aria-label="Fermer">${ico('close')}</button><b>${esc(d.name)}</b><button class="round" id="vz" aria-label="Agrandir">${ico('zoom')}</button><button class="round" id="vs" aria-label="Partager ou enregistrer">${ico('share')}</button></div><div class="pages" id="pages"><p class="loading">Ouverture…</p></div><div class="foot" id="foot" hidden></div>`;paintViewBal();
   $viewer.hidden=false;document.documentElement.classList.add('lock');$app.inert=true;
   history.pushState({v:1},'');keepAwake();$('vx').focus();
   $('vx').onclick=()=>history.back();
@@ -550,11 +572,20 @@ async function openViewer(d){
   try{
     let f=await Store.file(d.id);
     if(!f){ // pas encore copié : on tente le réseau
-      const r=await sb.storage.from(BUCKET).download(d.file_path);if(r.error)throw friendly("Ce PDF n'est pas encore copié sur cet appareil. Ouvre EventPDF une fois avec du réseau.");
+      const r=await sb.storage.from(BUCKET).download(d.file_path);if(r.error)throw friendly("Ce document n'est pas encore copié sur cet appareil. Ouvre Drop une fois avec du réseau.");
       f={buf:await r.data.arrayBuffer()};
     }
     if(view!==v)return;
     $('vs').onclick=()=>sharePdf(d,f.buf);
+    $('vz').onclick=()=>{
+      const cx=($p.scrollLeft+$p.clientWidth/2)/$p.scrollWidth,cy=($p.scrollTop+$p.clientHeight/2)/$p.scrollHeight;
+      v.zoom=v.zoom>=2.4?1:v.zoom>=1.6?2.4:1.6;$p.style.setProperty('--z',v.zoom);
+      $p.scrollLeft=cx*$p.scrollWidth-$p.clientWidth/2;$p.scrollTop=cy*$p.scrollHeight-$p.clientHeight/2;};
+    if(Pdf.isImg(f.buf)){
+      v.url=URL.createObjectURL(new Blob([f.buf],{type:'image/jpeg'}));
+      const i=new Image();i.alt=d.name;i.src=v.url;await i.decode();if(view!==v)return;
+      const s=document.createElement('div');s.className='page';s.append(i);$p.replaceChildren(s);return;
+    }
     v.doc=await Pdf.open(f.buf);
     if(view!==v){v.doc.destroy();return;}
     $p.innerHTML='';
@@ -570,11 +601,7 @@ async function openViewer(d){
       catch(e){delete s.dataset.on;if(view===v)s.textContent="Cette page ne s'affiche pas. Utilise le bouton Partager pour l'ouvrir autrement.";}
     }),{root:$p,rootMargin:'100% 0px'});
     $p.querySelectorAll('.page').forEach(s=>v.io.observe(s));
-    $('vz').onclick=()=>{
-      const cx=($p.scrollLeft+$p.clientWidth/2)/$p.scrollWidth,cy=($p.scrollTop+$p.clientHeight/2)/$p.scrollHeight;
-      v.zoom=v.zoom>=2.4?1:v.zoom>=1.6?2.4:1.6;$p.style.setProperty('--z',v.zoom);
-      $p.scrollLeft=cx*$p.scrollWidth-$p.clientWidth/2;$p.scrollTop=cy*$p.scrollHeight-$p.clientHeight/2;};
-  }catch(e){if(view===v)$p.innerHTML=`<p class="loading">${esc(e.friendly||"Ce PDF ne s'affiche pas ici. Utilise le bouton Partager pour l'ouvrir autrement.")}</p>`;}
+  }catch(e){if(view===v)$p.innerHTML=`<p class="loading">${esc(e.friendly||"Ce document ne s'affiche pas ici. Utilise le bouton Partager pour l'ouvrir autrement.")}</p>`;}
 }
 // solde sous le PDF : en caisse, on montre la carte puis on déduit
 function paintViewBal(){
@@ -585,13 +612,14 @@ function paintViewBal(){
 }
 function closeViewer(){
   if(!view)return;const v=view;view=null;
-  if(v.io)v.io.disconnect();if(v.doc)v.doc.destroy();if(wake){wake.release().catch(()=>{});wake=null;}
+  if(v.io)v.io.disconnect();if(v.doc)v.doc.destroy();if(v.url)URL.revokeObjectURL(v.url);if(wake){wake.release().catch(()=>{});wake=null;}
   $viewer.hidden=true;$viewer.innerHTML='';document.documentElement.classList.remove('lock');$app.inert=false;
 }
 window.addEventListener('popstate',closeViewer);
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&view&&!$sheet.open)history.back();});
 async function sharePdf(d,buf){
-  const file=new File([buf],d.name.replace(/[\\/:*?"<>|]/g,' ').trim()+'.pdf',{type:'application/pdf'});
+  const [x,m]=Pdf.isImg(buf)?['jpg','image/jpeg']:['pdf','application/pdf'];
+  const file=new File([buf],d.name.replace(/[\\/:*?"<>|]/g,' ').trim()+'.'+x,{type:m});
   if((isIOS||/Android/.test(navigator.userAgent))&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});}catch(_){}return;}
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
@@ -607,7 +635,7 @@ async function onSession(s){
   const token=localStorage.getItem(TOKEN_KEY);
   if(token){ // jeton présent mais non rafraîchi : pas de réseau
     online=false;
-    if(uid)renderHome();else{screen='wait';$app.innerHTML=`<section class="login">${mark}<p>Pas de réseau. Ouvre EventPDF une première fois avec du réseau pour copier tes PDF ici.</p></section>`;}
+    if(uid)renderHome();else{screen='wait';$app.innerHTML=`<section class="login">${mark}<p>Pas de réseau. Ouvre Drop une première fois avec du réseau pour copier tes documents ici.</p></section>`;}
     return;
   }
   // déconnecté. App installée : téléphone personnel, on garde les PDF lisibles.
