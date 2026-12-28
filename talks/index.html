@@ -215,7 +215,6 @@
                            color: var(--color-text-secondary); }
   .bt-gerer-actes button:hover { background: color-mix(in srgb, var(--color-fg) 9%, transparent);
                                  color: var(--color-fg); }
-  .bt-gerer-actes button[disabled] { opacity: .25; cursor: default; background: none; }
   .bt-gerer-sup:hover { color: var(--color-bad) !important; }
   .bt-gerer-pastille { width: 14px; height: 14px; border: 0; border-radius: 999px; cursor: pointer;
                        background: hsl(var(--t) 58% 55%); }
@@ -230,8 +229,9 @@
                           font: inherit; font-size: 12.5px; }
   .bt-gerer-note { margin: 12px 0 0; font-size: 11.5px; line-height: 1.5;
                    color: var(--color-text-secondary); }
-  .bt-gerer-alerte { margin: 10px 0 0; padding: 7px 9px; border-radius: 6px; font-size: 12px;
-                     background: color-mix(in srgb, var(--color-bad) 14%, transparent); }
+  .bt-gerer-alerte { margin: 0 0 10px; padding: 8px 10px; border-radius: 6px; font-size: 12.5px;
+                     background: color-mix(in srgb, var(--color-bad) 16%, transparent);
+                     box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-bad) 40%, transparent); }
   /* La confirmation se lisait comme une ligne de texte grise de plus : on la croyait sans
      effet et on refermait le panneau. Elle teinte donc sa ligne et porte son avertissement. */
   .bt-gerer-ligne.attend { background: color-mix(in srgb, var(--color-bad) 10%, transparent);
@@ -1014,7 +1014,10 @@
   async function agir(promesse, apres) {
     gererErreur = '';
     const r = await promesse;
-    if (r && r.error) { gererErreur = r.error.message; } else if (apres) apres(r);
+    // le message vient de Postgres, en anglais et dans ses termes : on dit au moins d'où
+    // il sort, pour qu'on ne le prenne pas pour un bouton qui n'a rien fait
+    if (r && r.error) { gererErreur = 'Refusé par la base : ' + r.error.message; }
+    else if (apres) apres(r);
     dash.tout();
     dessinerGestion();
   }
@@ -1039,17 +1042,12 @@
               themesListe = vocab.map((t) => t.nom); });
   }
 
-  // l'ordre part en entier : deux déplacements n'ont pas à arriver dans le bon ordre
-  function vocabDeplacer(nom, pas) {
-    const i = vocab.findIndex((t) => t.nom === nom);
-    const j = i + pas;
-    if (i < 0 || j < 0 || j >= vocab.length) return;
-    const suite = [...vocab];
-    [suite[i], suite[j]] = [suite[j], suite[i]];
-    return agir(
-      SB.rpc('bn_tags_ranger', { p_noms: suite.map((t) => t.nom) }),
-      () => { vocab = suite.map((t, k) => ({ ...t, rang: k })); themesListe = vocab.map((t) => t.nom); });
-  }
+  // Le rang ne se déplace plus depuis la page. Il servait à deux choses : la priorité
+  // quand un titre déclenchait plus de trois tags, qui n'existe plus depuis l'abandon des
+  // mots-clés, et la couleur d'origine. Déplacer un tag ne faisait donc que lui changer sa
+  // couleur par ricochet, ce qui est le contraire d'une commande lisible ; la couleur se
+  // choisit directement. Le rang reste en base, où il fixe l'ordre de la liste, et un tag
+  // neuf s'ajoute à la fin, ce qui laisse les couleurs des autres en place.
 
   // ------- le panneau lui-même -------
   function compteurs() {
@@ -1100,12 +1098,8 @@
 
       const actes = document.createElement('span');
       actes.className = 'bt-gerer-actes';
-      const i = vocab.indexOf(t);
-      actes.append(
-        bouton('\u2191', `Monter « ${t.nom} »`, () => vocabDeplacer(t.nom, -1), i === 0),
-        bouton('\u2193', `Descendre « ${t.nom} »`, () => vocabDeplacer(t.nom, 1), i === vocab.length - 1),
-        Object.assign(bouton('\u2715', `Supprimer « ${t.nom} »`,
-          () => { gererSursis = t.nom; dessinerGestion(); }), { className: 'bt-gerer-sup' }));
+      actes.append(Object.assign(bouton('\u2715', `Supprimer « ${t.nom} »`,
+        () => { gererSursis = t.nom; dessinerGestion(); }), { className: 'bt-gerer-sup' }));
 
       l.append(couleur, nom, compte, actes);
       if (gererSursis !== t.nom) return l;
@@ -1157,15 +1151,19 @@
       + 'tableau. Un tag créé ici est donc disponible dès le prochain passage, toutes les '
       + 'quatre heures. L\'ordre de la liste donne à chaque tag sa couleur d\'origine.';
 
+    // L'avertissement va en tête, et non en pied : au bas d'une liste de dix-neuf tags,
+    // il restait sous la ligne de flottaison, et une suppression refusée par la base
+    // passait pour un bouton qui ne répond pas.
     const morceaux = [...lignes, neuf, note];
     if (gererErreur) {
       const alerte = document.createElement('p');
       alerte.className = 'bt-gerer-alerte';
       alerte.textContent = gererErreur;
-      morceaux.push(alerte);
+      morceaux.unshift(alerte);
     }
     corps.replaceChildren(...morceaux);
-    corps.querySelector('.bt-gerer-ligne.attend')?.scrollIntoView({ block: 'nearest' });
+    const aVoir = corps.querySelector('.bt-gerer-alerte') || corps.querySelector('.bt-gerer-ligne.attend');
+    aVoir?.scrollIntoView({ block: 'nearest' });
   }
 
   function themesOptions(lignes) {
