@@ -33,7 +33,7 @@ best-notif.
 S'appelait EventPDF. L'adresse, le dossier, les tables et les noms internes n'ont pas changé, pour que les apps déjà
 installées et leurs copies locales continuent de fonctionner.
 
-30 PDF temporaires au plus par compte, par pages de 6 (billets, preuves de réservation, cartes cadeaux, avoirs), filtrables par catégorie et lisibles sans réseau :
+30 PDF temporaires au plus par compte, dans une grille qui défile (billets, preuves de réservation, cartes cadeaux, avoirs), filtrables par catégorie et lisibles sans réseau :
 https://microeconomie.github.io/portail/eventpdf/
 
 - **Hors connexion** : `sw.js` met toute l'app en cache, `store.js` garde les PDF dans IndexedDB. L'app affiche

@@ -1,5 +1,5 @@
 /* Drop (ex EventPDF : l'adresse, la base et les noms internes ont gardé l'ancien nom, pour ne pas casser les
-   apps installées) : 30 documents temporaires au plus (PDF, photos, liens), par pages de 6, lisibles sans réseau.
+   apps installées) : 30 documents temporaires au plus (PDF, photos, liens), lisibles sans réseau.
    Principe : on affiche toujours d'abord les copies de l'appareil, puis on synchronise avec Supabase
    (projet aimeri-unique, table ep_documents, bucket privé eventpdf-files). Une absence de réseau ou une
    session expirée ne doit JAMAIS empêcher d'ouvrir un PDF déjà copié. */
@@ -7,7 +7,7 @@
 const URL_SB='https://rwsfkihoudtfobeiumrx.supabase.co';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ3c2ZraWhvdWR0Zm9iZWl1bXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3OTM2NzQsImV4cCI6MjA5MjM2OTY3NH0._psSFL4bQI8nIoWxb1D9Qpfj3eVq56yV-Z3xUB6s9B4';
 const TOKEN_KEY='sb-rwsfkihoudtfobeiumrx-auth-token'; // clé par défaut, commune à toutes les apps du portail
-const MAX=30,PAGE=6,MAX_SIZE=10485760,BUCKET='eventpdf-files';
+const MAX=30,MAX_SIZE=10485760,BUCKET='eventpdf-files';
 const Store=window.EPStore,Pdf=window.EPPdf,W=window.EPWallet,Read=window.EPRead,Guess=window.EPGuess;
 // réseau qui traîne (cave, métro) : on abandonne au lieu d'attendre indéfiniment
 const sb=window.supabase.createClient(URL_SB,KEY,{global:{fetch:(u,o={})=>{
@@ -142,8 +142,8 @@ function sync(){return lock(async()=>{
 /* ---------- copie automatique (notifications push) ----------
    Un PDF ajouté ailleurs réveille cet appareil, qui le télécharge aussitôt (sw.js). */
 const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window&&(!isIOS||standalone);
-let pushFail=false,checked='';
-const LATER='eventpdf-push-plus-tard';
+let pushFail=false,checked='',needPush=false; // needPush : téléphone installé mais pas abonné, l'accueil le demande
+const phone=isIOS||/Android/.test(navigator.userAgent);
 async function callPush(body){const{data,error}=await sb.functions.invoke('eventpdf-push',{body});if(error)throw error;return data;}
 async function currentSub(){try{const r=await navigator.serviceWorker.getRegistration();return r&&r.pushManager?await r.pushManager.getSubscription():null;}catch(_){return null;}}
 // abonne l'appareil (ou renouvelle son abonnement) ; l'autorisation doit déjà être donnée
@@ -155,23 +155,26 @@ async function subscribe(){
     const raw=atob(key.replace(/-/g,'+').replace(/_/g,'/'));
     s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw,c=>c.charCodeAt(0))});
   }
-  await callPush({action:'subscribe',sub:s.toJSON()});pushFail=false;return s;
+  await callPush({action:'subscribe',sub:s.toJSON()});pushFail=needPush=false;return s;
 }
 async function enablePush(){
   // en premier : iOS n'affiche la demande que dans la foulée du toucher
   const p=await Notification.requestPermission();
-  if(p!=='granted'){renderHome();return toast('Autorisation refusée : la copie automatique reste désactivée.');}
+  if(p!=='granted'){needPush=p==='default';renderHome();return toast('Autorisation refusée : la copie automatique reste désactivée.');}
   try{const s=await subscribe();const r=await callPush({action:'test',endpoint:s.endpoint});toast(r.sent?'Activé : une notification de test arrive.':"Activé, mais l'envoi de test a échoué.");}
   catch(e){pushFail=true;toast(isNet(e)?'Pas de réseau : réessaie une fois connecté.':'Activation impossible : '+(e.message||e));}
   renderHome();
 }
 async function pushOff(){
-  const s=canPush&&await currentSub();checked='';if(!s)return;
+  const s=canPush&&await currentSub();checked='';needPush=false;if(!s)return;
   await callPush({action:'unsubscribe',endpoint:s.endpoint}).catch(()=>{});await s.unsubscribe().catch(()=>{});
 }
-function keepPush(){ // une fois par lancement : iOS peut changer l'adresse de l'appareil
-  if(!canPush||!session||checked===uid||Notification.permission!=='granted')return;
-  checked=uid;subscribe().then(()=>{if(screen==='home')renderHome();}).catch(e=>{checked='';pushFail=!isNet(e);});
+async function keepPush(){ // une fois par lancement : iOS peut changer l'adresse de l'appareil
+  if(!canPush||!session||checked===uid)return;
+  checked=uid;const id=uid,home=()=>{if(screen==='home')renderHome();};
+  // iOS annonce parfois « pas encore demandé » alors que l'appareil est abonné : l'abonnement fait foi
+  if(Notification.permission!=='granted'&&!await currentSub()){if(id===uid){needPush=phone&&standalone&&Notification.permission==='default';home();}return;}
+  subscribe().then(home).catch(e=>{checked='';pushFail=!isNet(e);});
 }
 // prévient les autres appareils ; un échec ici n'annule jamais l'ajout
 async function announce(id){
@@ -199,6 +202,8 @@ function pill(d){
   const r=W.rest(d);
   return`<button class="pill ${r?'':'none'}" data-wallet="${esc(d.id)}" aria-label="Solde de ${esc(d.name)} : ${esc(W.fmt(d,r))} sur ${esc(W.fmt(d,d.benefit_initial))}"><span>${r?'Reste '+esc(W.fmt(d,r)):'Épuisé'}</span><i style="width:${W.pct(d)}%"></i></button>`;
 }
+const wide=matchMedia('(min-width:700px)');let homeHtml='';
+const setHead=()=>document.documentElement.style.setProperty('--head',$('top').offsetHeight+'px');
 function renderHome(){
   screen='home';
   if(filter&&!docs.some(d=>d.type===filter))filter='';
@@ -213,28 +218,29 @@ function renderHome(){
       ${d.link_url?`<a class="open" data-link href="${esc(d.link_url)}" target="_blank" rel="noopener noreferrer" draggable="false" aria-label="Ouvrir le lien ${esc(d.name)}, réseau nécessaire"></a>`:`<button class="open" data-open="${esc(d.id)}" aria-label="Ouvrir ${esc(d.name)}, ${ready(d)?'disponible sans réseau':'pas encore disponible sans réseau'}"></button>`}
       <button class="more" data-edit="${esc(d.id)}" aria-label="Modifier ou supprimer ${esc(d.name)}">${ico('more')}</button>
     </article>`;};
-  // pages de 6 : la dernière est complétée par des places libres ; si tout est plein, une page vide suit
-  const cells=list.map(card),add=Math.min(free,PAGE-cells.length%PAGE);
-  for(let i=0;i<add;i++)cells.push(`<button class="card empty" data-add aria-label="Ajouter un PDF, une photo ou un lien">${ico('plus')}${i===0?'<span>Ajouter</span>':''}</button>`);
-  const pages=[];for(let i=0;i<cells.length;i+=PAGE)pages.push(`<section class="grid" aria-label="Page ${i/PAGE+1}">${cells.slice(i,i+PAGE).join('')}</section>`);
+  // une seule grille qui défile ; après le dernier document, de quoi finir sa ligne, ou une ligne entière de places libres
+  const cells=list.map(card),cols=wide.matches?3:2,add=Math.min(free,cols-cells.length%cols);
+  for(let i=0;i<add;i++)cells.push(`<button class="card empty" data-add aria-label="Ajouter un PDF, une photo ou un lien">${ico('plus')}<span>Ajouter</span></button>`);
   const chip=(k,t,n)=>`<button data-filter="${k}" aria-pressed="${filter===k}">${t} <span>${n}</span></button>`;
   const chips=all.length?`<nav class="chips" id="chips" aria-label="Afficher">${chip('','Tous',all.length)}${Object.entries(TYPES).map(([k,v])=>[k,v[2],all.filter(d=>d.type===k).length]).filter(x=>x[2]).map(x=>chip(...x)).join('')}</nav>`:'';
   const y=window.scrollY,cx=$('chips')?$('chips').scrollLeft:0;
-  $app.innerHTML=`<header class="top" id="top"><div class="row">${mark}<div class="right">${trash.length?`<button class="round" id="bin" aria-label="Corbeille, ${trash.length} élément${trash.length>1?'s':''}">${ico('bin')}<em>${trash.length}</em></button>`:''}<button class="round" id="acct" aria-label="Mon compte">${ico('user')}</button></div></div>
+  const html=`<header class="top" id="top"><div class="row">${mark}<div class="right">${trash.length?`<button class="round" id="bin" aria-label="Corbeille, ${trash.length} élément${trash.length>1?'s':''}">${ico('bin')}<em>${trash.length}</em></button>`:''}<button class="round" id="acct" aria-label="Mon compte">${ico('user')}</button></div></div>
     <div class="row sub"><span class="count">${all.length} sur ${MAX}</span><p id="status"></p></div>${chips}</header>
     ${!session&&!localStorage.getItem(TOKEN_KEY)?`<div class="banner"><p>Ta session a expiré. Tes documents restent lisibles ici, reconnecte-toi pour les modifier.</p><button class="btn" id="relog">Me reconnecter</button></div>`:''}
     ${isIOS&&!standalone?`<div class="banner"><p><b>Pour l'ouvrir sans réseau :</b> dans Safari, touche Partager puis « Sur l'écran d'accueil », et ouvre Drop depuis cette icône.</p></div>`:''}
-    ${canPush&&standalone&&session&&Notification.permission==='default'&&!localStorage.getItem(LATER)?`<div class="banner"><p><b>Copie automatique :</b> un document ajouté depuis ton ordi arrive ici tout seul, même app fermée. Une notification te prévient à chaque fois.</p><div class="two"><button class="btn" id="pLater">Plus tard</button><button class="btn main" id="pOn">Activer</button></div></div>`:''}
-    ${pages.join('')}
-    ${free<=0?`<p class="note">Tes ${MAX} places sont prises. Supprime ${past?'un document expiré':'un document'} pour en ajouter un autre.</p>`:''}
-    ${pages.length>1?`<div class="dots" id="dots" aria-hidden="true">${pages.map(()=>'<i></i>').join('')}</div>`:''}`;
+    ${needPush?`<div class="banner"><p><b>Active la copie automatique :</b> sans elle, un document ajouté depuis ton ordi n'arrive ici qu'à l'ouverture de Drop. Ton téléphone demande ton accord une seule fois, ce message disparaît ensuite.</p><button class="btn main" id="pOn">Activer</button></div>`:''}
+    <section class="grid" aria-label="Documents">${cells.join('')}</section>
+    ${free<=0?`<p class="note">Tes ${MAX} places sont prises. Supprime ${past?'un document expiré':'un document'} pour en ajouter un autre.</p>`:''}`;
+  // rien de neuf : on ne touche pas à la page, un défilement en cours n'est pas interrompu
+  if(html===homeHtml&&$('top')){paintStatus();setHead();return;}
+  homeHtml=html;$app.innerHTML=html;
   paintStatus(); // avant la mesure de l'en-tête
-  document.documentElement.style.setProperty('--head',$('top').offsetHeight+'px');
+  setHead();
   if($('chips'))$('chips').scrollLeft=cx;
-  window.scrollTo(0,y);paintDots();
+  window.scrollTo(0,y);
   $app.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;window.scrollTo(0,0);renderHome();const a=$app.querySelector('[aria-pressed=true]');if(a){a.scrollIntoView({inline:'center',block:'nearest'});a.focus({preventScroll:true});}});
   $('acct').onclick=openAccount;
-  if($('pOn')){$('pOn').onclick=enablePush;$('pLater').onclick=()=>{localStorage.setItem(LATER,'1');renderHome();};}
+  if($('pOn'))$('pOn').onclick=enablePush;
   if($('bin'))$('bin').onclick=()=>openTrash();
   if($('relog'))$('relog').onclick=()=>renderLogin();
   $app.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openForm());
@@ -245,15 +251,8 @@ function renderHome(){
   $app.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openViewer(docs.find(d=>d.id===b.dataset.open)));
 }
 
-// repère de page, à droite
-function paintDots(){
-  const el=$('dots');if(!el)return;
-  const head=$('top').offsetHeight,g=[...$app.querySelectorAll('.grid')],mid=head+(innerHeight-head)/2;
-  let n=g.findIndex(x=>x.getBoundingClientRect().bottom>mid);if(n<0)n=g.length-1;
-  [...el.children].forEach((x,i)=>{x.className=i===n?'on':'';});
-}
-window.addEventListener('scroll',paintDots,{passive:true});
-window.addEventListener('resize',()=>{if(screen==='home'&&$('top'))document.documentElement.style.setProperty('--head',$('top').offsetHeight+'px');paintDots();});
+window.addEventListener('resize',()=>{if(screen==='home'&&$('top'))setHead();});
+wide.addEventListener('change',()=>{if(screen==='home')renderHome();});
 
 /* ---------- connexion ---------- */
 function renderLogin(err,mail){
@@ -296,7 +295,7 @@ function openAccount(){
   showSheet(`${sheetHead('Mon compte')}
     ${session?`<p class="muted">${esc(session.user.email)}</p>`:''}
     ${apps.size-(apps.has('admin')?1:0)>1?'<a class="btn" href="/portail/">Ouvrir le Portail</a>':''}
-    ${!canPush||!session?'':Notification.permission==='denied'?'<p class="muted small">Copie automatique bloquée : autorise les notifications de Drop dans les réglages de cet appareil.</p>':Notification.permission==='granted'&&!pushFail?`<p class="state">${ico('check')}Copie automatique active sur cet appareil</p>`:'<button class="btn" id="push">Activer la copie automatique</button>'}
+    ${!canPush||!session?'':Notification.permission==='denied'?'<p class="muted small">Copie automatique bloquée : autorise les notifications de Drop dans les réglages de cet appareil.</p>':(Notification.permission==='granted'||checked===uid&&!needPush&&phone&&standalone)&&!pushFail?`<p class="state">${ico('check')}Copie automatique active sur cet appareil</p>`:'<button class="btn" id="push">Activer la copie automatique</button>'}
     <button class="btn danger" id="out">Se déconnecter</button>
     <p class="muted small">Se déconnecter efface les copies de cet appareil. Tes documents restent enregistrés sur ton compte.</p>`);
   if($('push'))$('push').onclick=()=>{$sheet.close();enablePush();};
