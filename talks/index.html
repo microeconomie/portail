@@ -746,11 +746,20 @@
 
   // la base porte déjà les choix repris par une veille ; tags_auto garde le classement par
   // mots-clés, pour savoir quand un choix à la main dit déjà la même chose
+  // Un tag supprimé du vocabulaire ne doit plus se voir nulle part. Les fiches, elles,
+  // sont nettoyées par la base au moment de la suppression ; mais la base des talks, que
+  // la veille n'a pas encore reconstruite, continue de le porter jusqu'à son prochain
+  // passage, et un talk dont c'était le seul tag n'a plus de fiche pour la contredire.
+  // Le vocabulaire fait donc foi à l'affichage : ce qui n'y est plus ne s'affiche plus.
+  // Faute de vocabulaire lu (bn_tags muet), on n'écarte rien : mieux vaut un tag périmé
+  // qu'une page vidée de tous ses tags.
   function appliquerThemes(lignes) {
+    const connus = vocab.length ? new Set(themesListe) : null;
+    const garder = (liste) => (connus ? liste.filter((x) => connus.has(x)) : liste);
     lignes.forEach((t) => {
-      t.tags = Array.isArray(t.tags) ? t.tags : [];
-      t.tags_calcules = Array.isArray(t.tags_auto) ? t.tags_auto : [];
-      if (themesChoisis[t.id]) t.tags = themesChoisis[t.id];
+      t.tags = garder(Array.isArray(t.tags) ? t.tags : []);
+      t.tags_calcules = garder(Array.isArray(t.tags_auto) ? t.tags_auto : []);
+      if (themesChoisis[t.id]) t.tags = garder(themesChoisis[t.id]);
     });
     return lignes;
   }
@@ -1166,10 +1175,15 @@
     aVoir?.scrollIntoView({ block: 'nearest' });
   }
 
+  // Les tags proposés sont ceux du vocabulaire, et rien d'autre : les prendre aussi dans
+  // les fiches ramenait des noms supprimés depuis, et un onglet resté ouvert pouvait
+  // reposer un tag qui n'existe plus. Les fiches ne servent de source qu'à défaut de
+  // vocabulaire lu.
   function themesOptions(lignes) {
+    if (vocab.length) return [...themesListe].sort((a, b) => a.localeCompare(b, 'fr'));
     const vus = lignes.flatMap((t) => t.tags_calcules || []);
     const poses = Object.values(themesChoisis).flat();
-    return [...new Set([...themesListe, ...vus, ...poses])]
+    return [...new Set([...vus, ...poses])]
       .filter(Boolean).sort((a, b) => a.localeCompare(b, 'fr'));
   }
 
