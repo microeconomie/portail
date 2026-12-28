@@ -232,8 +232,14 @@
                    color: var(--color-text-secondary); }
   .bt-gerer-alerte { margin: 10px 0 0; padding: 7px 9px; border-radius: 6px; font-size: 12px;
                      background: color-mix(in srgb, var(--color-bad) 14%, transparent); }
+  /* La confirmation se lisait comme une ligne de texte grise de plus : on la croyait sans
+     effet et on refermait le panneau. Elle teinte donc sa ligne et porte son avertissement. */
+  .bt-gerer-ligne.attend { background: color-mix(in srgb, var(--color-bad) 10%, transparent);
+                           box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-bad) 35%, transparent);
+                           border-radius: 8px; padding-left: 6px; padding-right: 6px; }
   .bt-gerer-sursis { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1;
-                     font-size: 12px; padding: 4px 0; }
+                     font-size: 12.5px; padding: 2px 0 4px; }
+  .bt-gerer-sursis span { flex: 1; }
   .bt-gerer-sursis button { padding: 3px 10px; border: 1px solid var(--color-border-line);
                             border-radius: 6px; background: none; color: inherit; cursor: pointer;
                             font: inherit; font-size: 12px; }
@@ -1103,15 +1109,17 @@
 
       l.append(couleur, nom, compte, actes);
       if (gererSursis !== t.nom) return l;
+      l.classList.add('attend');
 
       // la confirmation s'ouvre dans la ligne : elle dit ce qui part et ce qui reste
       const sursis = document.createElement('div');
       sursis.className = 'bt-gerer-sursis';
       const combien = n[t.nom] || 0;
       sursis.append(Object.assign(document.createElement('span'), { textContent:
-        combien
-          ? `Supprimer « ${t.nom} » ? Il quitte ${combien} talk${combien > 1 ? 's' : ''}, qui gardent leurs autres tags. Les talks eux-mêmes restent.`
-          : `Supprimer « ${t.nom} » ? Aucun talk ne le porte.` }),
+        combien === 0 ? `Supprimer « ${t.nom} » ? Aucun talk ne le porte.`
+          : combien === 1
+            ? `Supprimer « ${t.nom} » ? Il quitte 1 talk, qui garde ses autres tags et reste dans la base.`
+            : `Supprimer « ${t.nom} » ? Il quitte ${combien} talks, qui gardent leurs autres tags et restent dans la base.` }),
         Object.assign(bouton('Supprimer', `Confirmer la suppression de ${t.nom}`,
           () => vocabSupprimer(t.nom)), { className: 'bt-gerer-oui' }),
         bouton('Annuler', 'Annuler la suppression', () => { gererSursis = null; dessinerGestion(); }));
@@ -1157,6 +1165,7 @@
       morceaux.push(alerte);
     }
     corps.replaceChildren(...morceaux);
+    corps.querySelector('.bt-gerer-ligne.attend')?.scrollIntoView({ block: 'nearest' });
   }
 
   function themesOptions(lignes) {
@@ -1887,24 +1896,31 @@
       boite.className = 'bt-tags';
       const poser = (liste) => {
         t.tags = liste;
-        // une liste identique au classement n'est pas un choix : on l'efface,
         // une liste vide efface la ligne : le talk reste alors sans tag, puisque plus rien
         // ne le classe tout seul
         themesPoser(t.id, liste);
-        if (document.querySelector('select[data-draw="f_theme"]')?.value) dash.tout();
-        else dash.toutSauf('tableau');
+        if (document.querySelector('select[data-draw="f_theme"]')?.value) {
+          dash.tout();            // un filtre par tag est posé : la ligne peut devoir sortir
+        } else {
+          // Le tableau entier n'est pas redessiné, pour ne pas perdre le défilement sur
+          // 138 lignes ; mais sans redessiner la cellule, la vignette retirée restait à
+          // l'écran jusqu'au rechargement de la page.
+          remplirCellule();
+          dash.toutSauf('tableau');
+        }
       };
-      t.tags.forEach((nom) => {
-        boite.appendChild(vignette(nom, `tag:${t.id}:${nom}`,
-          () => poser(t.tags.filter((x) => x !== nom))));
-      });
-      if (t.tags.length < MAX_TAGS) {
-        boite.appendChild(boutonAjout(
-          `plus:${t.id}`,
-          themesOptions(BT.lignes()).filter((nom) => !t.tags.includes(nom)),
-          (nom) => poser([...t.tags, nom]),
-          'Ajouter un tag'));
+      function remplirCellule() {
+        boite.replaceChildren(...t.tags.map((nom) => vignette(nom, `tag:${t.id}:${nom}`,
+          () => poser(t.tags.filter((x) => x !== nom)))));
+        if (t.tags.length < MAX_TAGS) {
+          boite.appendChild(boutonAjout(
+            `plus:${t.id}`,
+            themesOptions(BT.lignes()).filter((nom) => !t.tags.includes(nom)),
+            (nom) => poser([...t.tags, nom]),
+            'Ajouter un tag'));
+        }
       }
+      remplirCellule();
       cel(boite, 'bt-cel-theme');
       cel(t.intervenant_affiche || '—');
       cel(BT.jour(t.complet_le));
