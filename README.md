@@ -55,7 +55,8 @@ https://microeconomie.github.io/portail/eventpdf/
 - **Photos** : converties en JPEG dans l'app (3000 px au plus, sans position GPS ni autres données cachées), puis
   traitées comme les PDF. Reconnues à leurs premiers octets (`Pdf.isImg`).
 - **Date lue à l'import** (`eventpdf/lecture.js`) : texte du PDF, ou OCR (tesseract.js 7, français, dans `vendor/ocr/`) pour
-  les photos et les PDF scannés. Tout se passe sur l'appareil, rien n'est envoyé. Billets et réservations expirent le
+  les photos et les PDF scannés. Tout se passe sur l'appareil, rien n'est envoyé. Pour un billet, une date accolée à une heure est
+  l'événement (`event_on`, `event_time`) et l'expiration suit de 24 h. Billets et réservations expirent le
   lendemain de la date lue, cartes cadeaux et avoirs le jour même. La date reste modifiable.
 - **Nom, type et montant devinés** (`eventpdf/devine.js`) : règles sur les mots et la taille des lettres, sans IA ni service
   extérieur. Pour l'améliorer : `HINTS` (type), `BRANDS` (enseignes), `SELLER`, `NOISE` et `FIELD` (lignes à ignorer).
