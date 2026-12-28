@@ -15,8 +15,12 @@ const WDN={dim:0,lun:1,mar:2,mer:3,jeu:4,ven:5,sam:6,sun:0,mon:1,tue:2,wed:3,thu
 // ce qui annonce une fin de validité, et ce qui annonce une date sans intérêt
 const EXP=/valable|valide|validite|expir|jusqu|utilisable|utiliser avant|date limite|avant le|au plus tard|echeance|valid until|valid thru|use by|best before/g;
 const BAD=/achat|achete|commande|emis|emission|edite|edition|imprim|factur|paye|paiement|naissance|\bnee? le|genere|reserve le|reservation (?:effectuee|faite|du)|effectue|transaction|\border|issued|purchase|printed|rembours|annul|en vente|mise a jour|cree le|envoye|recu le|document du|date of birth/g;
-const LABEL=/\bdate|seance|depart|retour|representation|ouverture|check.?out|spectacle|concert|visite|evenement|arrivee|entree/;
-const HOUR=/\b([01]?\d|2[0-4])\s?(?:h|:)\s?(?:[0-5]\d)?(?![a-z])/;
+const LABEL=/\bdate|seance|depart|aller|retour|representation|ouverture|check.?out|spectacle|concert|visite|evenement|arrivee|entree/;
+// « 18h », « 20h30 », « 20 h 30 », « 19:45 », « 8:00 pm » → « 20:30 » ; null sinon
+const HOUR=/(?:^|[^\d:.])([01]?\d|2[0-3]) ?(?:h(?:eures?)?(?: ?([0-5]\d))?|:([0-5]\d)(?::\d\d)?)(?![a-z\d]) ?(am|pm)?/;
+function hour(s){const m=HOUR.exec(s);if(!m)return null;let h=+m[1];if(m[4]==='pm'&&h<12)h+=12;if(m[4]==='am'&&h===12)h=0;return String(h).padStart(2,'0')+':'+(m[2]||m[3]||'00');}
+// une limite (« jusqu'au 5 à 18h ») n'est pas un événement
+const UNTIL=/jusqu|avant le|au plus tard|expir|date limite|until|echeance|a compter|a partir du/;
 const last=(re,s)=>{let i=-1,m;re.lastIndex=0;while((m=re.exec(s)))i=m.index;return i;};
 
 function find(raw,now=new Date()){
@@ -45,9 +49,12 @@ function find(raw,now=new Date()){
   scan(/(\d{1,2})[/.](\d{1,2})(?![\d/.])/g,m=>{const wd=weekday(m.index);return wd==null?null:{date:guess(m[2]-1,+m[1],wd),y:0};});
   hits.sort((a,b)=>a.i-b.i);
   hits.forEach((h,k)=>{
-    const from=k?hits[k-1].end:0,before=t.slice(Math.max(from,h.i-60),h.i),after=t.slice(h.end,Math.min(k+1<hits.length?hits[k+1].i:t.length,h.end+22));
+    const from=k?hits[k-1].end:0,before=t.slice(Math.max(from,h.i-60),h.i);
     const e=last(EXP,before),b=last(BAD,before);
-    h.exp=e>=0&&e>b;h.bad=b>=0&&b>e;h.wd=weekday(h.i)!=null;h.hour=HOUR.test(after)||HOUR.test(before.slice(-14));
+    h.exp=e>=0&&e>b;h.bad=b>=0&&b>e;h.wd=weekday(h.i)!=null;
+    // date accolée à une heure (juste après, sinon juste avant) : c'est un événement
+    h.time=hour(t.slice(h.end,Math.min(k+1<hits.length?hits[k+1].i:t.length,h.end+36)))||(k&&hits[k-1].time?null:hour(before.length>24?before.slice(-24).replace(/^\S+/,''):before));
+    h.hour=!!h.time&&!h.bad&&!UNTIL.test(before);
     h.label=LABEL.test(before.slice(-30));h.to=/\b(au|to|until|-) ?(?:[a-z]{3,9}\.? )?$/.test(before);
   });
   // « 12/2027 » ou « décembre 2027 » après une mention de validité : fin du mois
@@ -68,7 +75,7 @@ function score(h,gift){
   if(h.calc)return gift?4:-20;
   let s=h.y?1:0;if(h.bad)s-=10;
   if(gift){if(h.exp)s+=6;}
-  else{if(h.exp)s+=1;if(h.wd)s+=3;if(h.hour)s+=3;if(h.label)s+=2;if(h.to)s+=2;}
+  else{if(h.exp)s+=1;if(h.wd)s+=3;if(h.hour)s+=8;if(h.label)s+=2;if(h.to)s+=2;}
   return s;
 }
 // à égalité, la plus tardive : pour un aller-retour ou un séjour, mieux vaut ne pas expirer trop tôt
@@ -77,9 +84,13 @@ function choose(hits,type,now=new Date()){
   for(const h of hits){
     if(expiry(h.date,type)<today)continue;
     const k=+h.date,s=score(h,gift),o=by.get(k);
-    if(o){o.s=Math.max(o.s,s)+(s>0&&o.n<3?1:0);o.n++;o.calc=o.calc&&h.calc;}else by.set(k,{date:h.date,s,n:1,calc:!!h.calc});
+    if(h.hour&&o&&!o.time)o.time=h.time;
+    if(o){o.s=Math.max(o.s,s)+(s>0&&o.n<3?1:0);o.n++;o.calc=o.calc&&h.calc;}else by.set(k,{date:h.date,s,n:1,calc:!!h.calc,time:h.hour?h.time:null});
   }
   const l=[...by.values()].filter(x=>x.s>-5).sort((a,b)=>b.s-a.s||b.date-a.date);
+  // billet avec plusieurs dates et heures (aller-retour) : l'événement est la première, l'expiration suit la dernière
+  const ev=type==='billet'?l.filter(x=>x.time&&l[0].time&&x.s>=l[0].s-3).sort((a,b)=>a.date-b.date):[];
+  if(ev.length>1)return{best:{...ev[0],until:ev[ev.length-1].date},others:l.filter(x=>x!==ev[0]).slice(0,3)};
   return{best:l[0]&&l[0].s>=1?l[0]:null,others:(l[0]&&l[0].s>=1?l.slice(1):l).slice(0,3)};
 }
 

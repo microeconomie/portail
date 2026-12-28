@@ -92,7 +92,7 @@ Deno.serve(async (req) => {
     if (b.action === "notify") {
       const others = subs.filter((s) => s.endpoint !== b.endpoint);
       if (!others.length) return json({ sent: 0, statuses: [] });
-      const { data: row, error } = await me.from("ep_documents").select("id,slot,name,type,expires_on,file_path,file_size,link_url,created_at,benefit_kind,benefit_unit,benefit_initial,ep_uses(amount)").eq("id", b.id).maybeSingle();
+      const { data: row, error } = await me.from("ep_documents").select("*,ep_uses(amount)").eq("id", b.id).maybeSingle();
       if (error) throw error;
       if (!row) return json({ error: "PDF introuvable" }, 404);
       // message limité à 4 Ko : le total utilisé, pas l'historique ; un lien très long arrivera à la synchro

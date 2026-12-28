@@ -46,6 +46,11 @@ const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${Str
 const pISO=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);};
 const daysLeft=s=>{const t=new Date();return Math.round((pISO(s)-new Date(t.getFullYear(),t.getMonth(),t.getDate()))/864e5);};
 const fDate=s=>pISO(s).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
+// « 18 janv. », avec l'année seulement si la date est loin
+const fShort=(s,wd)=>pISO(s).toLocaleDateString('fr-FR',{...(wd?{weekday:'short'}:{}),day:'numeric',month:'short',...(Math.abs(daysLeft(s))>300?{year:'numeric'}:{})});
+const fHour=t=>{const[h,m]=t.split(':');return+h+'h'+(m==='00'?'':m);};
+function eventLabel(d){const n=daysLeft(d.event_on),s=n===0?"Aujourd'hui":n===1?'Demain':fShort(d.event_on,true);
+  return{t:s[0].toUpperCase()+s.slice(1)+(d.event_time?' '+fHour(d.event_time):''),c:n>=0&&n<=3?'soon':''};}
 function expiry(s){const n=daysLeft(s);
   if(n<0)return{t:'Expiré',c:'past'};
   if(n===0)return{t:"Aujourd'hui",c:'soon'};
@@ -53,7 +58,7 @@ function expiry(s){const n=daysLeft(s);
   return{t:n<60?`Dans ${n} jours`:`Dans ${Math.round(n/30.4)} mois`,c:n<=3?'soon':''};
 }
 // les plus proches d'abord, les expirés à la fin
-const sorted=()=>docs.slice().sort((a,b)=>{const x=daysLeft(a.expires_on)<0,y=daysLeft(b.expires_on)<0;return x!==y?(x?1:-1):a.expires_on.localeCompare(b.expires_on)||a.name.localeCompare(b.name,'fr');});
+const sorted=()=>docs.slice().sort((a,b)=>{const x=daysLeft(a.expires_on)<0,y=daysLeft(b.expires_on)<0;return x!==y?(x?1:-1):(a.event_on||a.expires_on).localeCompare(b.event_on||b.expires_on)||(a.event_time||'').localeCompare(b.event_time||'')||a.name.localeCompare(b.name,'fr');});
 
 let toastT;
 function toast(m){$toast.textContent=m;$toast.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{$toast.hidden=true;},4200);}
@@ -98,7 +103,7 @@ async function wipe(){await Store.wipe();docs=[];trash=[];thumbs={};paths={};uid
 let chain=Promise.resolve();
 const lock=fn=>{const p=chain.then(fn);chain=p.catch(()=>{});return p;};
 
-const COLS='id,slot,name,type,expires_on,file_path,file_size,link_url,created_at,deleted_at,benefit_kind,benefit_unit,benefit_initial,ep_uses(id,amount,note,used_on,created_at)';
+const COLS='id,slot,name,type,event_on,event_time,expires_on,file_path,file_size,link_url,created_at,deleted_at,benefit_kind,benefit_unit,benefit_initial,ep_uses(id,amount,note,used_on,created_at)';
 let retryT;
 function sync(){return lock(async()=>{
   if(!session||!uid)return;
@@ -198,7 +203,8 @@ function renderHome(){
     return `<article class="card t-${esc(d.type)} ${e.c==='past'?'is-past':''}">
       <div class="thumb">${d.link_url?`<span class="site">${ico('link')}<span>${esc(host(d.link_url))}</span></span>`:thumbs[d.id]?`<img src="${esc(thumbs[d.id])}" alt="" draggable="false">`:ico(ti)}${badge(d)}${pill(d)}</div>
       <div class="stub"><span class="kind">${ico(ti)}${tl}</span><b>${esc(d.name)}</b>
-        <span class="exp ${e.c}"><span>${esc(e.t)}</span><time datetime="${esc(d.expires_on)}">${esc(fDate(d.expires_on))}</time></span></div>
+        ${d.event_on?(v=>`<span class="exp two-l ${e.c==='past'?'past':v.c}"><time class="ev" datetime="${esc(d.event_on)}">${esc(v.t)}</time><time datetime="${esc(d.expires_on)}">${e.c==='past'?'Expiré':'Expire'} le ${esc(fShort(d.expires_on))}</time></span>`)(eventLabel(d))
+        :`<span class="exp ${e.c}"><span>${esc(e.t)}</span><time datetime="${esc(d.expires_on)}">${esc(fDate(d.expires_on))}</time></span>`}</div>
       ${d.link_url?`<a class="open" data-link href="${esc(d.link_url)}" target="_blank" rel="noopener noreferrer" draggable="false" aria-label="Ouvrir le lien ${esc(d.name)}, réseau nécessaire"></a>`:`<button class="open" data-open="${esc(d.id)}" aria-label="Ouvrir ${esc(d.name)}, ${ready(d)?'disponible sans réseau':'pas encore disponible sans réseau'}"></button>`}
       <button class="more" data-edit="${esc(d.id)}" aria-label="Modifier ou supprimer ${esc(d.name)}">${ico('more')}</button>
     </article>`;};
@@ -336,15 +342,16 @@ function openForm(d,setup){
         <label id="wi"><span id="wit"></span><input id="init" inputmode="decimal" autocomplete="off" value="${d&&d.benefit_initial?esc(String(d.benefit_initial).replace('.',',')):''}"></label>
         ${spent?`<p class="muted small">Déjà utilisé : ${esc(W.fmt(d,spent))}. Pour changer de type de suivi, annule d'abord les déductions.</p>`:''}
       </fieldset>
-      <label>Date d'expiration<input type="date" id="exp" value="${esc(d?d.expires_on:'')}"></label>
+      <div class="two when" id="evt"><label>Date de l'événement<input type="date" id="evd" value="${esc(d&&d.event_on||'')}"></label><label>Heure<input type="time" id="evh" value="${esc(d&&d.event_time?d.event_time.slice(0,5):'')}"></label></div>
       <div class="dread" id="dread" role="status" hidden></div>
+      <label>Date d'expiration<input type="date" id="exp" value="${esc(d?d.expires_on:'')}"></label>
       <p class="err" id="ferr" role="alert" hidden></p>
       <button class="btn main" id="save">${d?'Enregistrer':'Ajouter'}</button>
     </form>
     ${d?`<div class="del"><button class="btn danger" id="del" type="button">Mettre à la corbeille</button></div>`:''}`);
   const bad=m=>{$('ferr').textContent=m;$('ferr').hidden=!m;};
   const val=n=>$sheet.querySelector(`[name=${n}]:checked`).value;
-  const paintWl=()=>{const k=val('kind');$('wl').hidden=!W.types.includes(val('type'));$('wu').hidden=k!=='unit';$('wi').hidden=!k;
+  const paintWl=()=>{const k=val('kind');$('evt').hidden=val('type')!=='billet';$('wl').hidden=!W.types.includes(val('type'));$('wu').hidden=k!=='unit';$('wi').hidden=!k;
     $('wit').textContent=k==='unit'?`Nombre ${/^[aeiouyéèêâîôûh]/i.test($('unit').value.trim()||'unités')?"d'":'de '}${W.unit(2,$('unit').value.trim())} au départ`:'Solde initial en euros';
     $('init').inputMode=k==='unit'?'numeric':'decimal';$('init').placeholder=k==='unit'?'10':'50';};
   $sheet.querySelectorAll('[name=type],[name=kind]').forEach(x=>x.addEventListener('change',()=>{bad('');paintWl();}));
@@ -372,38 +379,62 @@ function openForm(d,setup){
     }
     return ok;
   };
+  /* billets : la date de l'événement fixe l'expiration à 24 h après, sauf expiration réglée à la main */
+  let myEvt=!!d,autoEvt='',endEvt=null;
+  if(d&&d.event_on&&d.expires_on===iso(Read.expiry(pISO(d.event_on),'billet')))mine=false;
+  const isB=()=>val('type')==='billet';
+  const expFromEvt=()=>{if(!mine)autoExp=$('exp').value=$('evd').value?iso(Read.expiry(endEvt||pISO($('evd').value),'billet')):'';};
+  const setEvt=x=>{autoEvt=$('evd').value=iso(x.date);$('evh').value=x.time||'';endEvt=x.until||null;expFromEvt();};
   const say2=h=>{$('dread').innerHTML=h;$('dread').hidden=!h;};
   const setExp=x=>{autoExp=$('exp').value=iso(Read.expiry(x,val('type')));mine=false;};
   const paintDate=()=>{
     if(!rd||!rd.hits)return;
-    const t=val('type'),gift=Read.GIFT.includes(t),c=Read.choose(rd.hits,t),b=rd.pick?{date:rd.pick}:c.best;
+    const t=val('type'),gift=Read.GIFT.includes(t),c=Read.choose(rd.hits,t),b=rd.pick||c.best;
+    if(isB()){
+      if(b&&!myEvt)setEvt(b);
+      else if(!b&&!myEvt&&autoEvt){$('evd').value=$('evh').value=autoEvt='';endEvt=null;expFromEvt();}
+      else expFromEvt();
+      const lu=b&&!myEvt,all=[c.best,...c.others].filter(Boolean),rest=all.filter(x=>!lu||+x.date!==+b.date).slice(0,3);
+      say2((lu?`<p>${ico('check')}${b.time?'Événement trouvé (date et heure)':"Date trouvée, sans heure à côté : vérifie que c'est bien l'événement"}.${b.until?` Plusieurs dates : l'expiration suit la dernière, le ${esc(fDate(iso(b.until)))}.`:''}</p>`
+        :all.length?'':"<p>Aucune date d'événement trouvée sur le document, indique-la à la main.</p>")
+        +(rest.length?`<p>${lu?'Autres dates lues :':'Dates lues sur le document :'}</p><div class="dates">${rest.map(x=>`<button type="button" data-date="${+x.date}" data-time="${x.time||''}">${esc(fDate(iso(x.date)))}${x.time?' '+fHour(x.time):''}</button>`).join('')}</div>`:''));
+      $('dread').querySelectorAll('[data-date]').forEach(x=>x.onclick=()=>{rd.pick={date:new Date(+x.dataset.date),time:x.dataset.time||null};myEvt=false;bad('');paintDate();});
+      return;
+    }
     if(b&&!mine)setExp(b.date);
     else if(!b&&!mine&&autoExp&&$('exp').value===autoExp)autoExp=$('exp').value='';
     const all=[c.best,...c.others].filter(Boolean),on=b&&!mine,rest=all.filter(x=>!on||+x.date!==+b.date).slice(0,3);
     say2((on?`<p>${ico('check')}${c.best&&c.best.calc&&!rd.pick?'Validité calculée depuis la date d\'achat':gift?'Date limite lue sur le document':`Date lue : <b>${esc(fDate(iso(b.date)))}</b>, expiration le lendemain`}.</p>`
       :all.length?'':"<p>Aucune date trouvée sur le document, indique-la à la main.</p>")
       +(rest.length?`<p>${on?'Autres dates lues :':'Dates lues sur le document :'}</p><div class="dates">${rest.map(x=>`<button type="button" data-date="${+x.date}">${esc(fDate(iso(x.date)))}</button>`).join('')}</div>`:''));
-    $('dread').querySelectorAll('[data-date]').forEach(x=>x.onclick=()=>{rd.pick=new Date(+x.dataset.date);mine=false;bad('');paintDate();});
+    $('dread').querySelectorAll('[data-date]').forEach(x=>x.onclick=()=>{rd.pick={date:new Date(+x.dataset.date)};mine=false;bad('');paintDate();});
   };
   const readDate=f=>{
     const me=rd={hits:null,pick:null};say2('');auto('Lecture du document…');
     const slow=new Promise((_,ko)=>setTimeout(()=>ko(new Error('trop long')),60000));
     me.done=f.arrayBuffer().then(b=>Promise.race([Read.read(b,()=>{if(rd===me&&$('dread'))auto('Lecture de l\'image, quelques secondes…');}),slow]))
       .then(r=>{if(rd!==me||!$('dread'))return;
-        me.hits=r.hits;const ok=fill(Guess.guess(r.lines,r.text,f.name));paintDate();if(!mine&&$('exp').value)ok.push('date');
+        me.hits=r.hits;const ok=fill(Guess.guess(r.lines,r.text,f.name));paintDate();if(isB()?!myEvt&&$('evd').value:!mine&&$('exp').value)ok.push(isB()?'date de l\'événement':'date');
         const l=ok.length>1?ok.slice(0,-1).join(', ')+' et '+ok[ok.length-1]:ok[0];
         auto(d?'':l?`${ico('check')}Rempli d'après le document : ${l}. Vérifie avant d'ajouter.`:"Rien de reconnu sur ce document, remplis la fiche à la main.",l?'ok':'');})
       .catch(()=>{if(rd===me&&$('dread')){Read.stop();rd=null;auto("Je n'ai pas pu lire ce document, remplis la fiche à la main.");}});
   };
   const noDate=()=>{if(!rd)return;rd=null;Read.stop();say2('');auto('');if(!mine&&$('exp').value===autoExp)$('exp').value='';autoExp='';
+    if(!myEvt){$('evd').value=$('evh').value=autoEvt='';endEvt=null;}
     if(autoInit&&$('init').value===autoInit)$('init').value='';autoInit='';};
   $('exp').addEventListener('input',()=>{mine=!!$('exp').value;bad('');paintDate();});
-  $sheet.querySelectorAll('[name=type]').forEach(x=>x.addEventListener('change',()=>{myType=true;paintDate();}));
+  // date de l'événement changée : l'expiration suit, sauf si elle vient d'être réglée à la main ou avait été personnalisée
+  let expTouched=!!(d&&d.event_on&&mine);
+  $('exp').addEventListener('input',()=>{expTouched=true;});
+  $('evd').addEventListener('input',()=>{myEvt=true;endEvt=null;if(!expTouched)mine=false;bad('');expFromEvt();paintDate();});
+  $('evh').addEventListener('input',()=>{myEvt=true;bad('');});
+  $sheet.querySelectorAll('[name=type]').forEach(x=>x.addEventListener('change',()=>{myType=true;if(isB()&&$('evd').value)expFromEvt();paintDate();}));
   const type0=type;
   const setFile=f=>{picked=f;bad('');
     // autre document : ce qui avait été deviné pour le précédent ne vaut plus
     if($('name').value===autoName){$('name').value='';autoName='';}
     if(autoInit&&$('init').value===autoInit){$('init').value='';autoInit='';}
+    if(!myEvt&&autoEvt){$('evd').value=$('evh').value=autoEvt='';endEvt=null;expFromEvt();}
     if(!myType){$sheet.querySelector(`[name=type][value=${type0}]`).checked=true;paintWl();}
     const img=f.type==='image/jpeg',u=img?URL.createObjectURL(f):null;
     got(`${img?`<img src="${u}" alt="">`:ico('check')}<div><b>${img?'Photo prête':esc(f.name)}</b><small>${size(f.size)}</small></div>`,u);
@@ -435,7 +466,9 @@ function openForm(d,setup){
       say((r.kind==='big'?'Ce PDF dépasse 10 Mo':r.kind==='page'?"Ce lien ne mène pas à un PDF":'Impossible de vérifier ce lien (site protégé ou injoignable)')+` : seul le lien sera gardé, il faudra du réseau pour l'ouvrir.${d&&d.file_path?' Il remplacera le document actuel.':''}`,'warn');
     });};
   $('link').oninput=()=>{clearTimeout(wait);wait=setTimeout(start,700);};
-  $('link').onpaste=()=>setTimeout(start,0);$('link').onchange=start;
+  $('link').onpaste=()=>setTimeout(start,0);
+  // un peu après : sinon le message décale le bouton « Ajouter » pendant le clic, qui se perd
+  $('link').onchange=()=>{clearTimeout(wait);wait=setTimeout(start,300);};
   formDrop=x=>{if($sheet.dataset.busy)return;if(x.file)pickFile(x.file);else{mode('link');$('link').value=x.url;start();}};
   const busy=(b,on,t)=>{b.disabled=on;b.textContent=t;if(on)$sheet.dataset.busy='1';else delete $sheet.dataset.busy;};
   $('df').onsubmit=async e=>{e.preventDefault();
@@ -459,10 +492,14 @@ function openForm(d,setup){
       if(n<spent)return bad(`Le solde initial ne peut pas être inférieur à ce qui est déjà utilisé (${W.fmt(d,spent)}).`);
       Object.assign(w,{benefit_kind:k,benefit_unit:k==='unit'?$('unit').value.trim().replace(/\s+/g,' '):null,benefit_initial:n});
     }
+    const ev={event_on:null,event_time:null};
+    if(type==='billet'&&$('evd').value){ev.event_on=$('evd').value;ev.event_time=$('evh').value||null;}
+    else if(type==='billet'&&$('evh').value)return bad("Indique la date de l'événement.");
     if(!exp)return bad("Indique la date d'expiration.");
+    if(ev.event_on&&exp<ev.event_on)return bad("L'expiration ne peut pas être avant l'événement.");
     if(!d&&daysLeft(exp)<0)return bad('Cette date est déjà passée.');
     bad('');const b=$('save');busy(b,true,'Enregistrement…');
-    try{const id=await lock(()=>save(d,{name,type,expires_on:exp,...w},picked,link));if(filter&&type!==filter)filter='';const pushed=!!(picked||link)&&await announce(id);
+    try{const id=await lock(()=>save(d,{name,type,...ev,expires_on:exp,...w},picked,link));if(filter&&type!==filter)filter='';const pushed=!!(picked||link)&&await announce(id);
       delete $sheet.dataset.busy;$sheet.close();toast((d?'Modifications enregistrées':link?'Lien ajouté':'Ajouté, lisible sans réseau')+(pushed?' et envoyé à tes autres appareils.':'.')+(!mine&&autoExp?` Expiration : ${fDate(exp)}.`:''));}
     catch(x){busy(b,false,d?'Enregistrer':'Ajouter');bad(x.friendly||errMsg(x));}
     renderHome();
