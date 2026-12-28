@@ -167,7 +167,7 @@
              border: 1px dashed var(--color-border-line); background: none; font-size: 14px;
              line-height: 1; color: var(--color-text-secondary); }
   .bt-plus:hover { border-style: solid; color: var(--color-fg); border-color: var(--color-fg-muted); }
-  .bt-pop { position: absolute; z-index: 40; min-width: 190px; max-width: 240px; padding: 8px;
+  .bt-pop { position: fixed; z-index: 40; min-width: 190px; max-width: 240px; padding: 8px;
             border: 1px solid var(--color-border-line); border-radius: 10px;
             background: var(--color-panel); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
   .bt-pop h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em;
@@ -188,6 +188,57 @@
   .bt-teinte:hover { box-shadow: 0 0 0 2px var(--color-panel), 0 0 0 3px hsl(var(--t) 58% 50%); }
   .bt-teinte[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--color-panel), 0 0 0 4px var(--color-fg); }
   .bt-pop-sep { margin: 6px 0; border: 0; border-top: 1px solid var(--color-border-line); }
+  .bt-gerer::backdrop { background: rgba(0, 0, 0, .45); }
+  .bt-gerer { width: min(760px, 94vw); max-height: 86vh; padding: 0; border: 0; border-radius: 12px;
+              background: var(--color-panel); color: var(--color-fg);
+              box-shadow: 0 16px 48px rgba(0,0,0,.3); }
+  .bt-gerer-tete { display: flex; align-items: baseline; gap: 10px; padding: 16px 18px 10px; }
+  .bt-gerer-tete h3 { margin: 0; font-size: 16px; }
+  .bt-gerer-tete p { margin: 0; font-size: 12px; color: var(--color-text-secondary); }
+  .bt-gerer-fermer { margin-left: auto; border: 0; background: none; cursor: pointer;
+                     font-size: 20px; line-height: 1; color: var(--color-text-secondary); }
+  .bt-gerer-corps { padding: 0 18px 18px; overflow: auto; max-height: calc(86vh - 72px); }
+  .bt-gerer-ligne { display: grid; grid-template-columns: 18px minmax(9rem, 1.1fr) minmax(10rem, 1.6fr) 4.5rem auto;
+                    gap: 8px; align-items: center; padding: 5px 0;
+                    border-top: 1px solid var(--color-border-line); }
+  .bt-gerer-ligne:first-of-type { border-top: 0; }
+  .bt-gerer-ligne input { width: 100%; padding: 4px 6px; font: inherit; font-size: 12.5px;
+                          border: 1px solid transparent; border-radius: 6px;
+                          background: none; color: inherit; }
+  .bt-gerer-ligne input:hover { border-color: var(--color-border-line); }
+  .bt-gerer-ligne input:focus { border-color: var(--color-fg-muted); outline: 0;
+                                background: var(--color-bg); }
+  .bt-gerer-mots { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px !important; }
+  .bt-gerer-compte { font-size: 11.5px; color: var(--color-text-secondary); text-align: right; }
+  .bt-gerer-actes { display: flex; gap: 2px; }
+  .bt-gerer-actes button { border: 0; background: none; cursor: pointer; padding: 2px 5px;
+                           border-radius: 6px; font-size: 13px; line-height: 1;
+                           color: var(--color-text-secondary); }
+  .bt-gerer-actes button:hover { background: color-mix(in srgb, var(--color-fg) 9%, transparent);
+                                 color: var(--color-fg); }
+  .bt-gerer-actes button[disabled] { opacity: .25; cursor: default; background: none; }
+  .bt-gerer-sup:hover { color: var(--color-bad) !important; }
+  .bt-gerer-pastille { width: 14px; height: 14px; border: 0; border-radius: 999px; cursor: pointer;
+                       background: hsl(var(--t) 58% 55%); }
+  .bt-gerer-neuf { display: grid; grid-template-columns: 18px minmax(9rem, 1.1fr) minmax(10rem, 1.6fr) auto;
+                   gap: 8px; align-items: center; margin-top: 12px; padding-top: 12px;
+                   border-top: 2px solid var(--color-border-line); }
+  .bt-gerer-neuf input { padding: 5px 7px; font: inherit; font-size: 12.5px;
+                         border: 1px solid var(--color-border-line); border-radius: 6px;
+                         background: var(--color-bg); color: inherit; }
+  .bt-gerer-neuf button { padding: 5px 12px; border: 1px solid var(--color-fg-muted);
+                          border-radius: 6px; background: none; color: inherit; cursor: pointer;
+                          font: inherit; font-size: 12.5px; }
+  .bt-gerer-note { margin: 12px 0 0; font-size: 11.5px; line-height: 1.5;
+                   color: var(--color-text-secondary); }
+  .bt-gerer-alerte { margin: 10px 0 0; padding: 7px 9px; border-radius: 6px; font-size: 12px;
+                     background: color-mix(in srgb, var(--color-bad) 14%, transparent); }
+  .bt-gerer-sursis { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1;
+                     font-size: 12px; padding: 4px 0; }
+  .bt-gerer-sursis button { padding: 3px 10px; border: 1px solid var(--color-border-line);
+                            border-radius: 6px; background: none; color: inherit; cursor: pointer;
+                            font: inherit; font-size: 12px; }
+  .bt-gerer-oui { border-color: var(--color-bad) !important; color: var(--color-bad) !important; }
   @media (prefers-color-scheme: dark) {
     .bt-tag { background: hsl(var(--t) 45% 20%); color: hsl(var(--t) 75% 76%); }
     .bt-tag:hover { background: hsl(var(--t) 45% 26%); }
@@ -249,6 +300,11 @@
   .bt-filtres { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); align-items: center; }
   .bt-filtres input[type="search"] { flex: 1 1 160px; min-width: 0; background: var(--color-bg); color: var(--color-fg); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 6px 10px; font: inherit; font-size: var(--cds-font-size-caption); }
   .bt-compte { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+  .bt-gerer-ouvrir { margin-left: auto; padding: 6px 10px; font: inherit;
+                     font-size: var(--cds-font-size-caption); cursor: pointer;
+                     border: 1px solid var(--color-border-line); border-radius: var(--cds-radius);
+                     background: var(--color-bg); color: var(--color-fg); }
+  .bt-gerer-ouvrir:hover { border-color: var(--color-fg-muted); }
 
   .bt-scroll { overflow: auto; max-height: 78vh; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); }
   table.bt-table { border-collapse: collapse; width: 100%; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
@@ -421,7 +477,16 @@
       </select>
       <input type="search" id="f-q" placeholder="Chercher un titre, un intervenant…" aria-label="Recherche">
       <span class="bt-compte" data-draw="f_compte">—</span>
+      <button type="button" class="bt-gerer-ouvrir" id="f-gerer">Gérer les tags</button>
     </div>
+    <dialog class="bt-gerer" id="gerer-tags">
+      <div class="bt-gerer-tete">
+        <h3>Gérer les tags</h3>
+        <p>nom, mots-clés, ordre, couleur</p>
+        <button type="button" class="bt-gerer-fermer" aria-label="Fermer">&times;</button>
+      </div>
+      <div class="bt-gerer-corps" data-draw="gerer"></div>
+    </dialog>
     <div class="bt-choisis" data-draw="f_choisis" hidden></div>
     <div class="bt-scroll">
       <table class="bt-table" data-source="talks" data-row-key="id">
@@ -629,8 +694,20 @@
   // l'écrire dans data/themes.json et reconstruire la base avec.
   const MAX_TAGS = 3;
   let themesChoisis = {};          // id -> liste de tags
-  let themesListe = [];
+  let themesListe = [];            // les noms, dans l'ordre de priorité
+  let vocab = [];                  // le vocabulaire complet : nom, mots-clés, rang
   let themesErreur = '';
+
+  // Le vocabulaire est tenu ici même (bn_tags) et non dans la base envoyée par la veille :
+  // un tag créé à l'instant doit être posable tout de suite, sans attendre un passage.
+  // La liste de la base sert de secours, pour que la page marche même si bn_tags est muet.
+  async function vocabCharger() {
+    const { data, error } = await SB.from('bn_tags').select('nom,mots_cles,rang').order('rang');
+    if (error) { themesErreur = 'Vocabulaire des tags illisible : ' + error.message; return; }
+    if (!data.length) return;
+    vocab = data;
+    themesListe = data.map((t) => t.nom);
+  }
 
   const memeListe = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -716,6 +793,7 @@
       themesErreur = 'Couleur non enregistrée : ' + r.error.message;
       dash.tout();
     } else if (themesErreur.startsWith('Couleur')) { themesErreur = ''; dash.draw('f_choisis'); }
+    if (document.getElementById('gerer-tags')?.open) dessinerGestion();
   }
 
   // Un seul panneau à la fois, posé sous l'étiquette cliquée. Il se ferme au clic ailleurs,
@@ -732,13 +810,16 @@
     p.className = 'bt-pop';
     p.dataset.ancre = ancre.dataset.cle || '';
     remplir(p, fermerPanneau);
-    document.body.appendChild(p);
+    // une boîte modale occupe la couche du dessus : un panneau posé sur le corps de la page
+    // s'y retrouverait derrière le voile, visible et pourtant inatteignable. Il va donc
+    // dans la boîte quand il y en a une d'ouverte, et ses coordonnées sont celles de
+    // l'écran (position fixe), les mêmes dans les deux cas.
+    (document.querySelector('dialog[open]') || document.body).appendChild(p);
     const r = ancre.getBoundingClientRect();
     const large = p.offsetWidth, haut = p.offsetHeight;
-    const x = Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - large - 8));
     const dessous = r.bottom + haut + 12 < innerHeight;
-    p.style.left = `${x}px`;
-    p.style.top = `${(dessous ? r.bottom + 4 : r.top - haut - 4) + scrollY}px`;
+    p.style.left = `${Math.max(8, Math.min(r.left, innerWidth - large - 8))}px`;
+    p.style.top = `${dessous ? r.bottom + 4 : Math.max(8, r.top - haut - 4)}px`;
     panneau = p;
     ouvertA = performance.now();
     // sans preventScroll, la mise au point fait défiler le cadre du tableau, ce qui
@@ -763,6 +844,47 @@
   };
 
   // la vignette elle-même : cliquable, elle ouvre le choix de couleur et le retrait
+  // le contenu du petit panneau : les douze teintes, le retour à la couleur d'origine, et
+  // le retrait quand il s'ouvre depuis une vignette du tableau. Le panneau de gestion
+  // s'en sert aussi, pour que la couleur se change au même endroit qu'ailleurs.
+  function panneauCouleur(p, fermer, nom, surRetrait) {
+    const titre = document.createElement('h4');
+    titre.textContent = nom;
+    const grille = document.createElement('div');
+    grille.className = 'bt-teintes';
+    TEINTES.forEach((t) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'bt-teinte';
+      c.style.setProperty('--t', t);
+      c.setAttribute('aria-pressed', String(t === teinte(nom)));
+      c.setAttribute('aria-label', `Teinte ${t}`);
+      c.onclick = () => { fermer(); teintePoser(nom, t); };
+      grille.appendChild(c);
+    });
+    p.append(titre, grille);
+    if (nom in teintesPosees) {
+      const origine = document.createElement('button');
+      origine.type = 'button';
+      origine.className = 'bt-pop-item';
+      origine.append(Object.assign(document.createElement('span'), {
+        className: 'bt-pop-pastille' }), 'Couleur d\u2019origine');
+      origine.firstChild.style.setProperty('--t', teinteDeRang(nom));
+      origine.onclick = () => { fermer(); teintePoser(nom, null); };
+      p.append(origine);
+    }
+    if (surRetrait) {
+      const sep = document.createElement('hr');
+      sep.className = 'bt-pop-sep';
+      const ret = document.createElement('button');
+      ret.type = 'button';
+      ret.className = 'bt-pop-item';
+      ret.textContent = 'Retirer de ce talk';
+      ret.onclick = () => { fermer(); surRetrait(); };
+      p.append(sep, ret);
+    }
+  }
+
   function vignette(nom, cle, surRetrait) {
     const pilule = document.createElement('span');
     pilule.className = 'bt-tag';
@@ -784,43 +906,7 @@
       croix.onclick = () => surRetrait();
       pilule.appendChild(croix);
     }
-    b.onclick = () => ouvrirPanneau(b, (p, fermer) => {
-      const titre = document.createElement('h4');
-      titre.textContent = nom;
-      const grille = document.createElement('div');
-      grille.className = 'bt-teintes';
-      TEINTES.forEach((t) => {
-        const c = document.createElement('button');
-        c.type = 'button';
-        c.className = 'bt-teinte';
-        c.style.setProperty('--t', t);
-        c.setAttribute('aria-pressed', String(t === teinte(nom)));
-        c.setAttribute('aria-label', `Teinte ${t}`);
-        c.onclick = () => { fermer(); teintePoser(nom, t); };
-        grille.appendChild(c);
-      });
-      p.append(titre, grille);
-      if (nom in teintesPosees) {
-        const origine = document.createElement('button');
-        origine.type = 'button';
-        origine.className = 'bt-pop-item';
-        origine.append(Object.assign(document.createElement('span'), {
-          className: 'bt-pop-pastille' }), 'Couleur d\u2019origine');
-        origine.firstChild.style.setProperty('--t', teinteDeRang(nom));
-        origine.onclick = () => { fermer(); teintePoser(nom, null); };
-        p.append(origine);
-      }
-      if (surRetrait) {
-        const sep = document.createElement('hr');
-        sep.className = 'bt-pop-sep';
-        const ret = document.createElement('button');
-        ret.type = 'button';
-        ret.className = 'bt-pop-item';
-        ret.textContent = 'Retirer de ce talk';
-        ret.onclick = () => { fermer(); surRetrait(); };
-        p.append(sep, ret);
-      }
-    });
+    b.onclick = () => ouvrirPanneau(b, (p, fermer) => panneauCouleur(p, fermer, nom, surRetrait));
     return pilule;
   }
 
@@ -863,6 +949,248 @@
     return b;
   }
 
+  // ------- gestion du vocabulaire : créer, renommer, mots-clés, ordre, supprimer -------
+  //
+  // Renommer et supprimer touchent trois tables (le vocabulaire, les listes posées à la
+  // main, la couleur) : la base le fait d'un bloc, par bn_tag_renommer et bn_tag_supprimer,
+  // pour qu'un enregistrement interrompu ne laisse pas dans les fiches un nom qui n'existe
+  // plus. La page, elle, répercute le changement sur les lignes qu'elle a déjà, sans quoi
+  // le tableau garderait l'ancien nom jusqu'à la prochaine veille.
+  let gererErreur = '';
+  let gererSursis = null;          // le tag dont la suppression attend une confirmation
+
+  const parNom = (nom) => vocab.find((t) => t.nom === nom);
+
+  function renommerPartout(ancien, nouveau) {
+    Object.entries(themesChoisis).forEach(([id, liste]) => {
+      if (liste.includes(ancien)) {
+        themesChoisis[id] = [...new Set(liste.map((x) => (x === ancien ? nouveau : x)))];
+      }
+    });
+    BT.lignes().forEach((t) => {
+      ['tags', 'tags_calcules', 'tags_auto'].forEach((champ) => {
+        if (Array.isArray(t[champ]) && t[champ].includes(ancien)) {
+          t[champ] = [...new Set(t[champ].map((x) => (x === ancien ? nouveau : x)))];
+        }
+      });
+    });
+    if (ancien in teintesPosees) {
+      teintesPosees[nouveau] = teintesPosees[ancien];
+      delete teintesPosees[ancien];
+    }
+    const t = parNom(ancien);
+    if (t) t.nom = nouveau;
+    themesListe = vocab.map((x) => x.nom);
+    if (F.theme === ancien) F.theme = nouveau;
+  }
+
+  function retirerPartout(nom) {
+    Object.entries(themesChoisis).forEach(([id, liste]) => {
+      const reste = liste.filter((x) => x !== nom);
+      if (reste.length) themesChoisis[id] = reste; else delete themesChoisis[id];
+    });
+    BT.lignes().forEach((t) => {
+      ['tags', 'tags_calcules', 'tags_auto'].forEach((champ) => {
+        if (Array.isArray(t[champ])) t[champ] = t[champ].filter((x) => x !== nom);
+      });
+    });
+    delete teintesPosees[nom];
+    vocab = vocab.filter((t) => t.nom !== nom);
+    themesListe = vocab.map((x) => x.nom);
+    if (F.theme === nom) F.theme = '';
+  }
+
+  // tout passe par ici : on agit, et on ne redessine qu'une fois, avec l'erreur s'il y en a
+  async function agir(promesse, apres) {
+    gererErreur = '';
+    const r = await promesse;
+    if (r && r.error) { gererErreur = r.error.message; } else if (apres) apres(r);
+    dash.tout();
+    dessinerGestion();
+  }
+
+  const vocabRenommer = (ancien, nouveau) => agir(
+    SB.rpc('bn_tag_renommer', { p_ancien: ancien, p_nouveau: nouveau }),
+    () => renommerPartout(ancien, nouveau));
+
+  const vocabSupprimer = (nom) => agir(
+    SB.rpc('bn_tag_supprimer', { p_nom: nom }),
+    () => { retirerPartout(nom); gererSursis = null; });
+
+  const vocabMotsCles = (nom, mots) => agir(
+    SB.from('bn_tags').update({ mots_cles: mots || null, updated_at: new Date().toISOString() })
+      .eq('nom', nom),
+    () => { const t = parNom(nom); if (t) t.mots_cles = mots || null; });
+
+  async function vocabCreer(nom, mots) {
+    const session = await SESSION;
+    const rang = vocab.length ? Math.max(...vocab.map((t) => t.rang)) + 1 : 0;
+    return agir(
+      SB.from('bn_tags').insert({ owner: session.user.id, nom, mots_cles: mots || null, rang }),
+      () => { vocab = [...vocab, { nom, mots_cles: mots || null, rang }];
+              themesListe = vocab.map((t) => t.nom); });
+  }
+
+  // l'ordre part en entier : deux déplacements n'ont pas à arriver dans le bon ordre
+  function vocabDeplacer(nom, pas) {
+    const i = vocab.findIndex((t) => t.nom === nom);
+    const j = i + pas;
+    if (i < 0 || j < 0 || j >= vocab.length) return;
+    const suite = [...vocab];
+    [suite[i], suite[j]] = [suite[j], suite[i]];
+    return agir(
+      SB.rpc('bn_tags_ranger', { p_noms: suite.map((t) => t.nom) }),
+      () => { vocab = suite.map((t, k) => ({ ...t, rang: k })); themesListe = vocab.map((t) => t.nom); });
+  }
+
+  // ------- le panneau lui-même -------
+  function compteurs() {
+    const n = {};
+    BT.lignes().forEach((t) => (t.tags || []).forEach((x) => (n[x] = (n[x] || 0) + 1)));
+    return n;
+  }
+
+  const bouton = (texte, titre, sur, inactif) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = texte;
+    b.title = titre;
+    b.setAttribute('aria-label', titre);
+    if (inactif) b.disabled = true; else b.onclick = sur;
+    return b;
+  };
+
+  function dessinerGestion() {
+    const corps = document.querySelector('[data-draw="gerer"]');
+    if (!corps) return;
+    const n = compteurs();
+    const lignes = vocab.map((t) => {
+      const l = document.createElement('div');
+      l.className = 'bt-gerer-ligne';
+
+      const couleur = document.createElement('button');
+      couleur.type = 'button';
+      couleur.className = 'bt-gerer-pastille';
+      couleur.style.setProperty('--t', teinte(t.nom));
+      couleur.title = `Couleur de « ${t.nom} »`;
+      couleur.dataset.cle = `couleur:${t.nom}`;
+      couleur.onclick = () => ouvrirPanneau(couleur, (pan, fermer) => panneauCouleur(pan, fermer, t.nom));
+
+      const nom = document.createElement('input');
+      nom.value = t.nom;
+      nom.setAttribute('aria-label', `Nom du tag ${t.nom}`);
+      nom.onchange = () => {
+        const neuf = nom.value.trim();
+        if (neuf === t.nom) return;
+        if (!neuf) { nom.value = t.nom; return; }
+        vocabRenommer(t.nom, neuf);
+      };
+
+      const mots = document.createElement('input');
+      mots.className = 'bt-gerer-mots';
+      mots.value = t.mots_cles || '';
+      mots.placeholder = 'mots-clés séparés par |  (vide : à la main)';
+      mots.setAttribute('aria-label', `Mots-clés de ${t.nom}`);
+      mots.onchange = () => {
+        const v = mots.value.trim();
+        if (v === (t.mots_cles || '')) return;
+        if (v && !motifValide(v)) {
+          gererErreur = `Mots-clés de « ${t.nom} » : expression incorrecte, rien n'a été enregistré.`;
+          mots.value = t.mots_cles || '';
+          dessinerGestion();
+          return;
+        }
+        vocabMotsCles(t.nom, v);
+      };
+
+      const compte = document.createElement('span');
+      compte.className = 'bt-gerer-compte';
+      compte.textContent = n[t.nom] ? `${n[t.nom]} talk${n[t.nom] > 1 ? 's' : ''}` : '\u2014';
+
+      const actes = document.createElement('span');
+      actes.className = 'bt-gerer-actes';
+      const i = vocab.indexOf(t);
+      actes.append(
+        bouton('\u2191', `Monter « ${t.nom} »`, () => vocabDeplacer(t.nom, -1), i === 0),
+        bouton('\u2193', `Descendre « ${t.nom} »`, () => vocabDeplacer(t.nom, 1), i === vocab.length - 1),
+        Object.assign(bouton('\u2715', `Supprimer « ${t.nom} »`,
+          () => { gererSursis = t.nom; dessinerGestion(); }), { className: 'bt-gerer-sup' }));
+
+      l.append(couleur, nom, mots, compte, actes);
+      if (gererSursis !== t.nom) return l;
+
+      // la confirmation s'ouvre dans la ligne : elle dit ce qui part et ce qui reste
+      const sursis = document.createElement('div');
+      sursis.className = 'bt-gerer-sursis';
+      const combien = n[t.nom] || 0;
+      sursis.append(Object.assign(document.createElement('span'), { textContent:
+        combien
+          ? `Supprimer « ${t.nom} » ? Il quitte ${combien} talk${combien > 1 ? 's' : ''}, qui gardent leurs autres tags. Les talks eux-mêmes restent.`
+          : `Supprimer « ${t.nom} » ? Aucun talk ne le porte.` }),
+        Object.assign(bouton('Supprimer', `Confirmer la suppression de ${t.nom}`,
+          () => vocabSupprimer(t.nom)), { className: 'bt-gerer-oui' }),
+        bouton('Annuler', 'Annuler la suppression', () => { gererSursis = null; dessinerGestion(); }));
+      l.appendChild(sursis);
+      return l;
+    });
+
+    // la ligne de création
+    const neuf = document.createElement('form');
+    neuf.className = 'bt-gerer-neuf';
+    const vide = document.createElement('span');
+    const nom = document.createElement('input');
+    nom.placeholder = 'Nouveau tag';
+    nom.setAttribute('aria-label', 'Nom du nouveau tag');
+    nom.maxLength = 60;
+    const mots = document.createElement('input');
+    mots.className = 'bt-gerer-mots';
+    mots.placeholder = 'mots-clés séparés par |  (facultatif)';
+    mots.setAttribute('aria-label', 'Mots-clés du nouveau tag');
+    const ajouter = document.createElement('button');
+    ajouter.type = 'submit';
+    ajouter.textContent = 'Ajouter';
+    neuf.onsubmit = (e) => {
+      e.preventDefault();
+      const v = nom.value.trim();
+      const m = mots.value.trim();
+      if (!v) return;
+      if (vocab.some((t) => t.nom.toLowerCase() === v.toLowerCase())) {
+        gererErreur = `« ${v} » existe déjà.`; dessinerGestion(); return;
+      }
+      if (m && !motifValide(m)) {
+        gererErreur = 'Mots-clés : expression incorrecte, le tag n\'a pas été créé.';
+        dessinerGestion(); return;
+      }
+      vocabCreer(v, m);
+    };
+    neuf.append(vide, nom, mots, ajouter);
+
+    const note = document.createElement('p');
+    note.className = 'bt-gerer-note';
+    note.innerHTML = 'Renommer, supprimer, réordonner et recolorer prennent effet tout de suite, '
+      + 'ici et dans la base du portail. Les <b>mots-clés</b>, eux, ne reclassent les talks '
+      + 'qu\'au prochain passage d\'une veille (toutes les quatre heures) : d\'ici là, un tag '
+      + 'neuf ne se pose qu\'à la main. L\'ordre vaut priorité : quand un titre déclenche plus '
+      + 'de trois tags, ce sont les premiers de cette liste qui restent, et c\'est lui aussi qui '
+      + 'donne à chaque tag sa couleur d\'origine.';
+
+    const morceaux = [...lignes, neuf, note];
+    if (gererErreur) {
+      const alerte = document.createElement('p');
+      alerte.className = 'bt-gerer-alerte';
+      alerte.textContent = gererErreur;
+      morceaux.push(alerte);
+    }
+    corps.replaceChildren(...morceaux);
+  }
+
+  // Le moteur d'expressions de la page n'est pas tout à fait celui de la veille (JavaScript
+  // d'un côté, Python de l'autre), mais une expression mal fermée est refusée par les deux :
+  // autant la refuser ici, où l'on peut le dire, plutôt que dans une veille à quatre heures.
+  function motifValide(motif) {
+    try { new RegExp(motif, 'i'); return true; } catch { return false; }
+  }
+
   function themesOptions(lignes) {
     const vus = lignes.flatMap((t) => t.tags_calcules || []);
     const poses = Object.values(themesChoisis).flat();
@@ -876,7 +1204,10 @@
     const { data, error } = await SB.from('bn_base').select('talks,thematiques').maybeSingle();
     if (error) throw error;
     if (!data) throw new Error('base pas encore envoyée par une veille');
-    if (Array.isArray(data.thematiques) && data.thematiques.length) themesListe = data.thematiques;
+    // secours seulement : bn_tags, lu plus haut, est la source vivante
+    if (!themesListe.length && Array.isArray(data.thematiques) && data.thematiques.length) {
+      themesListe = data.thematiques;
+    }
     return data.talks;
   }
 </script>
@@ -1511,6 +1842,21 @@
     el.value = F.theme || '';
     el.onchange = () => { F.theme = el.value; dash.draw('tableau'); dash.draw('f_compte'); };
   });
+  dash.draw('gerer', () => dessinerGestion());
+  (function brancherGestion() {
+    const boite = document.getElementById('gerer-tags');
+    const ouvrir = document.getElementById('f-gerer');
+    if (!boite || !ouvrir) return;
+    ouvrir.onclick = () => { gererErreur = ''; gererSursis = null; dessinerGestion(); boite.showModal(); };
+    boite.querySelector('.bt-gerer-fermer').onclick = () => boite.close();
+    // un clic sur le voile ferme, comme partout ailleurs
+    boite.onclick = (e) => { if (e.target === boite) boite.close(); };
+    // Échap ferme d'abord le petit panneau de couleur, et seulement ensuite la boîte
+    boite.addEventListener('cancel', (e) => {
+      if (panneau) { e.preventDefault(); fermerPanneau(); }
+    });
+  })();
+
   dash.draw('f_compte', (el) => {
     const n = filtre().length, tot = BT.lignes().length;
     const texte = tot ? (n === tot ? `${tot} talks` : `${n} talks sur ${tot}`) : '\u2014';
@@ -1679,7 +2025,7 @@
 <script>
   // Les choix posés à la main d'abord, puis la base envoyée par la dernière veille. On
   // réinterroge toutes les dix minutes pour qu'un onglet laissé ouvert ne vieillisse pas.
-  Promise.all([themesCharger(), teintesCharger()]).finally(() => dash.charger(DONNEES));
+  Promise.all([themesCharger(), teintesCharger(), vocabCharger()]).finally(() => dash.charger(DONNEES));
   setInterval(() => dash.charger(DONNEES), 10 * 60 * 1000);
 </script>
   <p class="site-pied">
