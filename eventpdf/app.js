@@ -31,12 +31,16 @@ const P={
   tag:'<path d="M4 4.500h7.500l8.500 8.500-7 7L4.500 11.500Z"/><path d="M8.300 8.300h.01" stroke-width="3"/>',
   bin:'<path d="M4.5 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5"/>',
   photo:'<rect x="3.500" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.600"/><path d="m4 17 4.500-4 3 2.500 3.500-4 5 5"/>',
+  pin:'<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11Z"/><circle cx="12" cy="10" r="2.300"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',
   user:'<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20c.8-3.600 3.500-5.500 7-5.500s6.200 1.900 7 5.500"/>',check:'<path d="m5 12.500 4.500 4.500L19 7.500"/>',cloud:'<path d="M7 18.500a4 4 0 0 1-.500-7.970A5.500 5.500 0 0 1 17.200 9.600 4.500 4.500 0 0 1 17 18.500Z"/>'
 };
 const ico=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 // libellé, icône, libellé du filtre
 const TYPES={billet:['Billet','ticket','Billets'],reservation:['Preuve de réservation','calendar','Réservations'],carte_cadeau:['Carte cadeau','gift','Cartes cadeaux'],avoir:["Avoir / bon d'achat",'tag','Avoirs']};
+// types qui se passent quelque part : adresse sur la vignette, expiration seulement dans la fiche
+const PLACED=['billet','reservation'];
+const maps=a=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a);
 const mark=`<div class="mark"><i>${ico('ticket')}</i><h1>Drop</h1></div>`;
 
 let docs=[],trash=[],thumbs={},paths={},uid=null,session=null,online=true,syncing=false,shell=!!(navigator.serviceWorker&&navigator.serviceWorker.controller),screen='',apps=new Set(),filter='';
@@ -103,7 +107,7 @@ async function wipe(){await Store.wipe();docs=[];trash=[];thumbs={};paths={};uid
 let chain=Promise.resolve();
 const lock=fn=>{const p=chain.then(fn);chain=p.catch(()=>{});return p;};
 
-const COLS='id,slot,name,type,event_on,event_time,expires_on,file_path,file_size,link_url,created_at,deleted_at,benefit_kind,benefit_unit,benefit_initial,ep_uses(id,amount,note,used_on,created_at)';
+const COLS='id,slot,name,type,event_on,event_time,address,expires_on,file_path,file_size,link_url,created_at,deleted_at,benefit_kind,benefit_unit,benefit_initial,ep_uses(id,amount,note,used_on,created_at)';
 let retryT;
 function sync(){return lock(async()=>{
   if(!session||!uid)return;
@@ -199,12 +203,13 @@ function renderHome(){
   screen='home';
   if(filter&&!docs.some(d=>d.type===filter))filter='';
   const all=sorted(),list=filter?all.filter(d=>d.type===filter):all,free=MAX-all.length,past=all.some(d=>daysLeft(d.expires_on)<0);
+  const placed=(d,e)=>{const v=d.event_on&&eventLabel(d);
+    return `<div class="exp two-l ${e.c==='past'?'past':v?v.c:''}">${v?`<time class="ev" datetime="${esc(d.event_on)}">${esc(v.t)}</time>`:''}${d.address?`<a class="adr" href="${esc(maps(d.address))}" target="_blank" rel="noopener noreferrer" draggable="false" aria-label="Ouvrir ${esc(d.address)} dans Google Maps">${ico('pin')}<span>${esc(d.address)}</span></a>`:''}</div>`;};
   const card=d=>{const e=expiry(d.expires_on),[tl,ti]=TYPES[d.type]||TYPES.billet;
     return `<article class="card t-${esc(d.type)} ${e.c==='past'?'is-past':''}">
       <div class="thumb">${d.link_url?`<span class="site">${ico('link')}<span>${esc(host(d.link_url))}</span></span>`:thumbs[d.id]?`<img src="${esc(thumbs[d.id])}" alt="" draggable="false">`:ico(ti)}${badge(d)}${pill(d)}</div>
       <div class="stub"><span class="kind">${ico(ti)}${tl}</span><b>${esc(d.name)}</b>
-        ${d.event_on?(v=>`<span class="exp two-l ${e.c==='past'?'past':v.c}"><time class="ev" datetime="${esc(d.event_on)}">${esc(v.t)}</time><time datetime="${esc(d.expires_on)}">${e.c==='past'?'Expiré':'Expire'} le ${esc(fShort(d.expires_on))}</time></span>`)(eventLabel(d))
-        :`<span class="exp ${e.c}"><span>${esc(e.t)}</span><time datetime="${esc(d.expires_on)}">${esc(fDate(d.expires_on))}</time></span>`}</div>
+        ${PLACED.includes(d.type)?placed(d,e):`<span class="exp ${e.c}"><span>${esc(e.t)}</span><time datetime="${esc(d.expires_on)}">${esc(fDate(d.expires_on))}</time></span>`}</div>
       ${d.link_url?`<a class="open" data-link href="${esc(d.link_url)}" target="_blank" rel="noopener noreferrer" draggable="false" aria-label="Ouvrir le lien ${esc(d.name)}, réseau nécessaire"></a>`:`<button class="open" data-open="${esc(d.id)}" aria-label="Ouvrir ${esc(d.name)}, ${ready(d)?'disponible sans réseau':'pas encore disponible sans réseau'}"></button>`}
       <button class="more" data-edit="${esc(d.id)}" aria-label="Modifier ou supprimer ${esc(d.name)}">${ico('more')}</button>
     </article>`;};
@@ -335,13 +340,15 @@ function openForm(d,setup){
       <label id="lk" hidden>Lien<input id="link" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…" value="${esc(d&&d.link_url||'')}"></label>
       <p class="linkmsg" id="lmsg" role="status" hidden></p>
       <label>Nom<input id="name" maxlength="60" autocomplete="off" value="${esc(d?d.name:'')}" placeholder="Concert, musée, train…"></label>
-      <fieldset><legend>Type</legend><div class="seg">${Object.entries(TYPES).map(([k,[l,i]])=>`<label class="t-${k}"><input type="radio" name="type" value="${k}" ${k===type?'checked':''}><span>${ico(i)}${l}</span></label>`).join('')}</div></fieldset>
+      <fieldset id="ty"><legend>Type</legend><div class="picked"><span id="tyv"></span><button type="button" id="tyb" aria-label="Modifier le type">Modifier</button></div><div class="seg">${Object.entries(TYPES).map(([k,[l,i]])=>`<label class="t-${k}"><input type="radio" name="type" value="${k}" ${k===type?'checked':''}><span>${ico(i)}${l}</span></label>`).join('')}</div></fieldset>
       <fieldset class="wallet" id="wl"><legend>Gestion de l'avantage</legend>
         <div class="seg three">${[['','Sans suivi'],['euro','En euros'],['unit','En unités']].map(([k,l])=>`<label><input type="radio" name="kind" value="${k}" ${k===kind?'checked':''} ${spent&&k!==kind?'disabled':''}><span>${l}</span></label>`).join('')}</div>
         <label id="wu">Nom de l'unité<input id="unit" maxlength="24" autocomplete="off" autocapitalize="none" value="${esc(d&&d.benefit_unit||'')}" placeholder="séances, cours, ateliers, talks…"></label>
         <label id="wi"><span id="wit"></span><input id="init" inputmode="decimal" autocomplete="off" value="${d&&d.benefit_initial?esc(String(d.benefit_initial).replace('.',',')):''}"></label>
         ${spent?`<p class="muted small">Déjà utilisé : ${esc(W.fmt(d,spent))}. Pour changer de type de suivi, annule d'abord les déductions.</p>`:''}
       </fieldset>
+      ${d&&d.file_path&&(!d.address||!d.event_on&&d.type==='billet')?`<button type="button" class="btn" id="scan">Chercher ce qui manque dans le document</button>`:''}
+      <label id="adl">Adresse<input id="adr" maxlength="160" autocomplete="off" value="${esc(d&&d.address||'')}" placeholder="5 rue de la Huchette, 75005 Paris"></label>
       <div class="two when" id="evt"><label>Date de l'événement<input type="date" id="evd" value="${esc(d&&d.event_on||'')}"></label><label>Heure<input type="time" id="evh" value="${esc(d&&d.event_time?d.event_time.slice(0,5):'')}"></label></div>
       <div class="dread" id="dread" role="status" hidden></div>
       <label>Date d'expiration<input type="date" id="exp" value="${esc(d?d.expires_on:'')}"></label>
@@ -351,11 +358,19 @@ function openForm(d,setup){
     ${d?`<div class="del"><button class="btn danger" id="del" type="button">Mettre à la corbeille</button></div>`:''}`);
   const bad=m=>{$('ferr').textContent=m;$('ferr').hidden=!m;};
   const val=n=>$sheet.querySelector(`[name=${n}]:checked`).value;
-  const paintWl=()=>{const k=val('kind');$('evt').hidden=val('type')!=='billet';$('wl').hidden=!W.types.includes(val('type'));$('wu').hidden=k!=='unit';$('wi').hidden=!k;
+  const paintWl=()=>{const k=val('kind');const T=val('type');$('evt').hidden=T!=='billet';$('adl').hidden=!PLACED.includes(T);if($('scan'))$('scan').hidden=!PLACED.includes(T);
+    $('tyv').className='t-'+T;$('tyv').innerHTML=ico(TYPES[T][1])+TYPES[T][0];$('wl').hidden=!W.types.includes(val('type'));$('wu').hidden=k!=='unit';$('wi').hidden=!k;
     $('wit').textContent=k==='unit'?`Nombre ${/^[aeiouyéèêâîôûh]/i.test($('unit').value.trim()||'unités')?"d'":'de '}${W.unit(2,$('unit').value.trim())} au départ`:'Solde initial en euros';
     $('init').inputMode=k==='unit'?'numeric':'decimal';$('init').placeholder=k==='unit'?'10':'50';};
   $sheet.querySelectorAll('[name=type],[name=kind]').forEach(x=>x.addEventListener('change',()=>{bad('');paintWl();}));
   $('unit').oninput=()=>{bad('');paintWl();};$('init').oninput=()=>bad('');paintWl();
+  // type posé (choisi, reconnu ou déjà enregistré) : les autres types ne s'affichent que sur demande
+  const fold=on=>$('ty').classList.toggle('folded',on);
+  let tap=false;const seg=$sheet.querySelector('#ty .seg');
+  seg.onpointerdown=()=>{tap=true;};seg.onkeydown=()=>{tap=false;}; // au clavier, les flèches parcourent la liste sans la refermer
+  seg.addEventListener('click',e=>{if(tap&&e.target.name==='type'){tap=false;myType=true;fold(true);$('tyb').focus({preventScroll:true});}});
+  $('tyb').onclick=()=>{fold(false);$sheet.querySelector('[name=type]:checked').focus({preventScroll:true});};
+  fold(!!d);
   if(setup)$('wl').scrollIntoView({block:'center'});
   // une seule source à la fois ; le bouton choisi reste marqué
   const mode=m=>{[['file','pdf'],['photo','photo']].forEach(([i,k])=>$(i).parentNode.classList.toggle('on',m===k));
@@ -374,11 +389,16 @@ function openForm(d,setup){
     const ok=[];
     if(!d){
       if(g.name){suggest(g.name);if($('name').value===g.name)ok.push('nom');}
-      if(g.type&&!myType){$sheet.querySelector(`[name=type][value=${g.type}]`).checked=true;paintWl();ok.push('type');}
+      if(g.type&&!myType){$sheet.querySelector(`[name=type][value=${g.type}]`).checked=true;paintWl();fold(true);ok.push('type');}
       if(g.amount&&W.types.includes(val('type'))&&val('kind')==='euro'&&(!$('init').value||$('init').value===autoInit)){autoInit=$('init').value=String(g.amount).replace('.',',');ok.push('solde');}
     }
+    autoA=g.address||'';if(putAdr())ok.push('adresse');
     return ok;
   };
+  // adresse lue, posée seulement si le champ est vide ou contient encore la précédente proposition
+  let autoA='',setA='';
+  const putAdr=()=>{const v=$('adr').value.trim();if(v&&v!==setA||!PLACED.includes(val('type')))return false;setA=$('adr').value=autoA;return!!autoA;};
+  const dropAdr=()=>{autoA='';if(setA&&$('adr').value===setA)$('adr').value='';setA='';};
   /* billets : la date de l'événement fixe l'expiration à 24 h après, sauf expiration réglée à la main */
   let myEvt=!!d,autoEvt='',endEvt=null;
   if(d&&d.event_on&&d.expires_on===iso(Read.expiry(pISO(d.event_on),'billet')))mine=false;
@@ -409,33 +429,42 @@ function openForm(d,setup){
       +(rest.length?`<p>${on?'Autres dates lues :':'Dates lues sur le document :'}</p><div class="dates">${rest.map(x=>`<button type="button" data-date="${+x.date}">${esc(fDate(iso(x.date)))}</button>`).join('')}</div>`:''));
     $('dread').querySelectorAll('[data-date]').forEach(x=>x.onclick=()=>{rd.pick={date:new Date(+x.dataset.date)};mine=false;bad('');paintDate();});
   };
-  const readDate=f=>{
+  const readDate=(f,search)=>{
     const me=rd={hits:null,pick:null};say2('');auto('Lecture du document…');
     const slow=new Promise((_,ko)=>setTimeout(()=>ko(new Error('trop long')),60000));
     me.done=f.arrayBuffer().then(b=>Promise.race([Read.read(b,()=>{if(rd===me&&$('dread'))auto('Lecture de l\'image, quelques secondes…');}),slow]))
       .then(r=>{if(rd!==me||!$('dread'))return;
         me.hits=r.hits;const ok=fill(Guess.guess(r.lines,r.text,f.name));paintDate();if(isB()?!myEvt&&$('evd').value:!mine&&$('exp').value)ok.push(isB()?'date de l\'événement':'date');
         const l=ok.length>1?ok.slice(0,-1).join(', ')+' et '+ok[ok.length-1]:ok[0];
-        auto(d?'':l?`${ico('check')}Rempli d'après le document : ${l}. Vérifie avant d'ajouter.`:"Rien de reconnu sur ce document, remplis la fiche à la main.",l?'ok':'');})
+        auto(d&&!search&&!l?'':l?`${ico('check')}Rempli d'après le document : ${l}. Vérifie avant ${d?"d'enregistrer":"d'ajouter"}.`:search?'Rien trouvé de plus sur ce document.':"Rien de reconnu sur ce document, remplis la fiche à la main.",l?'ok':'');})
       .catch(()=>{if(rd===me&&$('dread')){Read.stop();rd=null;auto("Je n'ai pas pu lire ce document, remplis la fiche à la main.");}});
   };
+  // document déjà rangé : on ne cherche que ce qui manque, à partir de la copie de l'appareil
+  if($('scan'))$('scan').onclick=async()=>{const b=$('scan');b.disabled=true;
+    const f=await Store.file(d.id).catch(()=>null);if(!$('scan'))return;
+    if(!f||f.path!==d.file_path){b.disabled=false;return bad("Ce document n'est pas encore copié sur cet appareil.");}
+    b.hidden=true;b.id='';if(!$('evd').value){myEvt=false;if(isB())mine=false;}
+    const old=$('exp').value;readDate(new File([f.buf],d.name),true);await rd.done;
+    if($('exp')&&!$('exp').value){autoExp='';$('exp').value=old;mine=true;}
+    if($('auto'))$('auto').scrollIntoView({block:'center'});};
   const noDate=()=>{if(!rd)return;rd=null;Read.stop();say2('');auto('');if(!mine&&$('exp').value===autoExp)$('exp').value='';autoExp='';
     if(!myEvt){$('evd').value=$('evh').value=autoEvt='';endEvt=null;}
-    if(autoInit&&$('init').value===autoInit)$('init').value='';autoInit='';};
+    if(autoInit&&$('init').value===autoInit)$('init').value='';autoInit='';dropAdr();};
   $('exp').addEventListener('input',()=>{mine=!!$('exp').value;bad('');paintDate();});
   // date de l'événement changée : l'expiration suit, sauf si elle vient d'être réglée à la main ou avait été personnalisée
   let expTouched=!!(d&&d.event_on&&mine);
   $('exp').addEventListener('input',()=>{expTouched=true;});
   $('evd').addEventListener('input',()=>{myEvt=true;endEvt=null;if(!expTouched)mine=false;bad('');expFromEvt();paintDate();});
   $('evh').addEventListener('input',()=>{myEvt=true;bad('');});
-  $sheet.querySelectorAll('[name=type]').forEach(x=>x.addEventListener('change',()=>{myType=true;if(isB()&&$('evd').value)expFromEvt();paintDate();}));
+  $sheet.querySelectorAll('[name=type]').forEach(x=>x.addEventListener('change',()=>{myType=true;putAdr();if(isB()&&$('evd').value)expFromEvt();paintDate();}));
   const type0=type;
   const setFile=f=>{picked=f;bad('');
     // autre document : ce qui avait été deviné pour le précédent ne vaut plus
     if($('name').value===autoName){$('name').value='';autoName='';}
     if(autoInit&&$('init').value===autoInit){$('init').value='';autoInit='';}
     if(!myEvt&&autoEvt){$('evd').value=$('evh').value=autoEvt='';endEvt=null;expFromEvt();}
-    if(!myType){$sheet.querySelector(`[name=type][value=${type0}]`).checked=true;paintWl();}
+    if(!myType){$sheet.querySelector(`[name=type][value=${type0}]`).checked=true;paintWl();fold(false);}
+    dropAdr();
     const img=f.type==='image/jpeg',u=img?URL.createObjectURL(f):null;
     got(`${img?`<img src="${u}" alt="">`:ico('check')}<div><b>${img?'Photo prête':esc(f.name)}</b><small>${size(f.size)}</small></div>`,u);
     // « IMG_1010 » n'est pas un nom utile : on laisse le champ à remplir
@@ -495,11 +524,12 @@ function openForm(d,setup){
     const ev={event_on:null,event_time:null};
     if(type==='billet'&&$('evd').value){ev.event_on=$('evd').value;ev.event_time=$('evh').value||null;}
     else if(type==='billet'&&$('evh').value)return bad("Indique la date de l'événement.");
+    const address=PLACED.includes(type)&&$('adr').value.trim().replace(/\s+/g,' ')||null;
     if(!exp)return bad("Indique la date d'expiration.");
     if(ev.event_on&&exp<ev.event_on)return bad("L'expiration ne peut pas être avant l'événement.");
     if(!d&&daysLeft(exp)<0)return bad('Cette date est déjà passée.');
     bad('');const b=$('save');busy(b,true,'Enregistrement…');
-    try{const id=await lock(()=>save(d,{name,type,...ev,expires_on:exp,...w},picked,link));if(filter&&type!==filter)filter='';const pushed=!!(picked||link)&&await announce(id);
+    try{const id=await lock(()=>save(d,{name,type,...ev,address,expires_on:exp,...w},picked,link));if(filter&&type!==filter)filter='';const pushed=!!(picked||link)&&await announce(id);
       delete $sheet.dataset.busy;$sheet.close();toast((d?'Modifications enregistrées':link?'Lien ajouté':'Ajouté, lisible sans réseau')+(pushed?' et envoyé à tes autres appareils.':'.')+(!mine&&autoExp?` Expiration : ${fDate(exp)}.`:''));}
     catch(x){busy(b,false,d?'Enregistrer':'Ajouter');bad(x.friendly||errMsg(x));}
     renderHome();

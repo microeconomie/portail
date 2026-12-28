@@ -58,6 +58,9 @@ https://microeconomie.github.io/portail/eventpdf/
   les photos et les PDF scannés. Tout se passe sur l'appareil, rien n'est envoyé. Pour un billet, une date accolée à une heure est
   l'événement (`event_on`, `event_time`) et l'expiration suit de 24 h. Billets et réservations expirent le
   lendemain de la date lue, cartes cadeaux et avoirs le jour même. La date reste modifiable.
+- **Adresse** (`address`, billets et réservations) : lue par `devine.js` (rue, code postal et ville ; les adresses du
+  vendeur, de l'acheteur et des mentions légales sont écartées), ouverte dans Google Maps depuis la vignette. Sur ces
+  deux types, l'expiration n'est visible que dans la fiche.
 - **Nom, type et montant devinés** (`eventpdf/devine.js`) : règles sur les mots et la taille des lettres, sans IA ni service
   extérieur. Pour l'améliorer : `HINTS` (type), `BRANDS` (enseignes), `SELLER`, `NOISE` et `FIELD` (lignes à ignorer).
 - **Liens** : une fiche contient un PDF ou un lien (`link_url`). La fonction `eventpdf-link` regarde derrière le lien
