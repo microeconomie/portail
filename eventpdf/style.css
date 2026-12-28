@@ -14,6 +14,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
+/* le défilement est libre, il s'arrête simplement aligné sur une ligne */
 html{scroll-snap-type:y proximity;scroll-padding-top:var(--head)}
 html.lock,html.lock body{overflow:hidden}
 body{font-family:var(--font-body);font-size:16px;line-height:1.4;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
@@ -27,7 +28,7 @@ h1,h2{font-family:var(--font-display);margin:0;letter-spacing:-.01em}
 .loading{color:var(--muted);text-align:center;margin:30vh 24px 0}
 
 .wrap{max-width:900px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-left,0px))}
-.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top,0px)) 0 10px;margin-bottom:2px}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top,0px)) 0 12px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .sub{margin-top:6px}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:8px -16px 0;padding:0 16px}
@@ -36,8 +37,6 @@ h1,h2{font-family:var(--font-display);margin:0;letter-spacing:-.01em}
 .chips span{color:var(--muted);font-variant-numeric:tabular-nums}
 .chips [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}.chips [aria-pressed=true] span{color:inherit;opacity:.75}
 .chips button:focus-visible{outline-offset:-4px;border-radius:19px}
-.dots{position:fixed;z-index:4;right:max(4px,calc(50vw - 462px));top:calc(50% + var(--head)/2);transform:translateY(-50%);display:grid;gap:7px}
-.dots i{width:7px;height:7px;border-radius:4px;background:var(--line);transition:height .15s}.dots .on{height:20px;background:var(--brand)}
 .mark{display:flex;align-items:center;gap:10px}
 .mark i{width:36px;height:36px;border-radius:10px;background:#0B6473;color:#fff;display:grid;place-items:center}
 .mark h1{font-size:25px;font-weight:700}
@@ -53,10 +52,11 @@ h1,h2{font-family:var(--font-display);margin:0;letter-spacing:-.01em}
 .banner p{margin:0}
 .note{color:var(--muted);font-size:14px;margin:0 0 20px}
 
-/* cartes */
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(158px,1fr));gap:12px;padding-bottom:12px;
-  height:calc(100svh - var(--head) - env(safe-area-inset-bottom,0px) - 2px);min-height:510px;scroll-snap-align:start}
-@media (min-width:700px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(200px,1fr));gap:18px;padding-bottom:18px;min-height:436px;max-height:780px}}
+/* cartes : deux lignes entières à l'écran, et le haut de la suivante (--peek) pour inviter à défiler */
+.grid{--gap:12px;--peek:44px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);padding-bottom:var(--gap);
+  grid-auto-rows:clamp(212px,calc((100svh - var(--head) - env(safe-area-inset-bottom,0px) - 2*var(--gap) - var(--peek))/2),400px)}
+.card,.banner{scroll-snap-align:start}
+@media (min-width:700px){.grid{--gap:18px;grid-template-columns:repeat(3,minmax(0,1fr))}}
 .t-billet{--c:var(--billet)}.t-reservation{--c:var(--reservation)}.t-carte_cadeau{--c:var(--cadeau)}.t-avoir{--c:var(--avoir)}
 .card{position:relative;min-width:0;border-radius:16px;background:var(--surface);overflow:hidden;display:flex;flex-direction:column}
 .open{position:absolute;inset:0;z-index:1}
@@ -103,7 +103,7 @@ h1,h2{font-family:var(--font-display);margin:0;letter-spacing:-.01em}
 .empty:hover{border-color:var(--brand);color:var(--brand)}
 
 /* écrans peu hauts ou étroits : nom sur une ligne, catégorie plus petite, pour que la date reste entière */
-@media (max-width:699px) and (max-height:760px){.stub{padding-block:11px 9px}.stub b,.exp .adr span,.exp.soon .adr span,.exp.past .adr span{-webkit-line-clamp:1;word-break:break-all}}
+@media (max-height:600px){.stub{padding-block:11px 9px}.stub b,.exp .adr span,.exp.soon .adr span,.exp.past .adr span{-webkit-line-clamp:1;word-break:break-all}}
 @media (max-width:429px){.kind{font-size:12px;gap:4px}.kind svg{width:14px;height:14px}.stub{padding-inline:10px 6px}}
 
 /* boutons, champs, feuilles */
