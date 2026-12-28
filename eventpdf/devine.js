@@ -1,6 +1,6 @@
-/* Drop : devine le type, le nom et le montant d'un document, par des règles simples (ni IA, ni service extérieur).
+/* Drop : devine le type, le nom, le montant et l'adresse d'un document, par des règles simples (ni IA, ni service extérieur).
    lines : lignes du document { t: texte, h: hauteur des lettres, y: position de 0 (haut) à 1 (bas), c: fiabilité OCR sur 100 }
-   guess(lines, texte, nomDuFichier) → { type, name, amount } ; null quand rien n'est assez sûr */
+   guess(lines, texte, nomDuFichier) → { type, name, amount, address } ; null quand rien n'est assez sûr */
 (function(root){
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[’`]/g,"'").replace(/[‐-―]/g,'-').replace(/\s+/g,' ').trim();
 
@@ -102,6 +102,62 @@ function goodFile(f){
   const s=(f||'').replace(/\.[a-z0-9]{2,5}$/i,'').replace(/[_+]+/g,' ').replace(/\s+/g,' ').replace(/ ?\(\d+\)$/,'').trim(),n=norm(s);
   return s.split(/[ -]/).filter(w=>/^\p{L}{3,}$/u.test(w)&&!GENERIC.test(norm(w))).length>=2&&!/^(?:img|image|photo|screenshot|capture|whatsapp|scan)/.test(n)&&(s.match(/\d/g)||[]).length<=s.length/3?cut(s):null;
 }
+/* ---------- adresse du lieu : « 5 rue de la Huchette, 75005 Paris » ----------
+   La rue peut être sur une ligne, le code postal et la ville sur une des deux suivantes.
+   Les adresses du vendeur, de l'acheteur ou des mentions légales sont écartées. */
+const WAY="(?:rue|r\\.|avenue|av\\.?|boulevard|bld|blvd|bvd|bd\\.?|place|pl\\.|quai|cours|all[ée]es?|impasse|passage|chemin|route|rte|square|sq\\.|esplanade|promenade|parvis|faubourg|fbg|villa|cit[ée]|galerie|port|pont|voie|sentier|mail|rond-point|chauss[ée]e|mont[ée]e)";
+const STREET=new RegExp("(?:^|[^\\p{L}\\d])((?:\\d{1,4}(?: ?[-/] ?\\d{1,4})?(?: ?(?:bis|ter|quater|[a-d](?= )))?,? +)"+WAY+"(?![\\p{L}\\d])[ ]*[\\p{L}][^|•\\n]*)",'iu');
+const CITY=/(?<![\d.,])(?:F-?)?((?:0[1-9]|[1-8]\d|9[0-8])\d{3})[ ,]+(\p{Lu}[\p{L}'’-]+(?:[ ](?:(?:d[eu]s?|la|le|les|l[èe]s|sur|sous|en|et|aux?|à)[ ]|[dl]['’])*\p{Lu}[\p{L}'’-]+){0,4})/u;
+const AFTER=/[ ,]+(?:c[ée]dex|france|t[ée]l|m[ée]tro|m°|rer|bus|tram|parking|acc[èe]s|ouvert|(?:entr[ée]e|salle|rang|si[èe]ge|porte|hall) [a-z\d]{1,2}|le (?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)|siret|rcs)(?![\p{L}]).*$/iu;
+const LEGAL=/siege social|siret|siren|\brcs\b|\btva\b|capital de|\bsas\b|\bsarl\b|\bs\.a\b|service client|reclamation|editeur|emetteur|mentions|licences?|mediateur|cnil/;
+const BUYER=/factur|acheteur|achete par|client|titulaire|livraison|destinataire|domicile|votre adresse|coordonnees|\b(?:m|mr|mme|mlle|monsieur|madame)\b\.? [a-z]/;
+const PLACE=/^(?:adresse(?: (?:du lieu|de l'evenement|du spectacle|de l'etablissement|complete))?|lieu(?: (?:de l'evenement|du spectacle|du concert|de rendez-vous))?|ou|salle|venue|address|location|where)\s*[:]\s*/;
+const trimA=s=>s.replace(AFTER,'').replace(/\s*[-–—(]\s*(?:t[ée]l|m[ée]tro|m°).*$/iu,'').replace(/\s+/g,' ').replace(/^[\s,;:.–—-]+|[\s,;:.(–—-]+$/g,'').trim();
+function address(lines){
+  const l=(lines||[]).filter(x=>x.t&&(x.c==null||x.c>=50)).map(x=>({...x,n:norm(x.t)})),out=[];
+  l.forEach((x,i)=>{
+    const st=x.t.match(STREET),ct=x.t.match(CITY);let a='',s=0,span=1;
+    if(st){
+      a=st[1];const c=a.match(CITY);
+      if(c){a=trimA(a.slice(0,c.index))+', '+c[1]+' '+trimA(c[2]);s=8;}
+      else{
+        // la suite de la ligne n'est pas la rue : tarif, horaire, téléphone…
+        a=trimA(a.split(/ [-–—] | {2,}|€|\d{1,2} ?[h:] ?\d{2}|\d{2}[ .]\d{2}[ .]\d{2}/)[0]);
+        if(/^\d+,? *(?:places?|cours) (?:tarif|plein|assise|debout|adulte|enfant|reservee|numerotee|achetee|restante|a |x )/.test(norm(a)))return;
+        s=4;
+        for(let k=1;k<=2&&l[i+k];k++){const c2=l[i+k].t.match(CITY);if(c2&&!STREET.test(l[i+k].t)){a+=', '+c2[1]+' '+trimA(c2[2]);s=8;span=k+1;break;}
+          if(STREET.test(l[i+k].t))break;}
+        // « 5 rue de la Huchette, Paris »
+        if(s===4&&/, *\p{Lu}[\p{L}'’ -]+$/u.test(a))s=6;
+        // « 2 cours de yoga », « 1 place assise » : trop ambigu sans ville
+        if(s===4&&/^\d+\D{0,6} (?:cours|place|port|mail|voie|galerie|villa|route) /.test(norm(a)))s=0;
+      }
+    }else if(ct&&!(i&&STREET.test(l[i-1].t))&&!(i>1&&STREET.test(l[i-2].t))){
+      // pas de rue : « Grand Palais, 75008 Paris », ou le lieu sur la ligne au-dessus
+      let b=trimA(x.t.slice(0,ct.index).replace(/^[^:]*:\s*/,''));
+      if(b&&!usable(b))b='';else if(!b&&i&&usable(l[i-1].t))b=trimA(l[i-1].t.replace(/^[^:]*:\s*/,''));
+      a=(b?b+', ':'')+ct[1]+' '+trimA(ct[2]);s=b?5:1;
+    }else{
+      const m=x.n.match(PLACE);let v=m&&/^(?:adresse|lieu|venue|address|location|where|ou)/.test(m[0])?x.t.slice(x.t.indexOf(':')+1).trim():'';
+      if(m&&v&&letters(v)>=4&&!/@|https?:|www\./i.test(v)){a=trimA(v);s=/^(?:adresse|address)/.test(m[0])?4:2;
+        // adresse étrangère ou sans code postal : la ligne donnée telle quelle suffit
+      }
+    }
+    if(!a||letters(a)<4)return;
+    const around=[l[i-2],l[i-1],x].filter(Boolean).map(y=>y.n).join(' | '),near=[l[i-1],x].filter(Boolean).map(y=>y.n).join(' | ');
+    if(PLACE.test(x.n)||i&&/^(?:adresse|lieu|ou|venue|address|location)\b[^:]{0,25}:?$/.test(l[i-1].n))s+=4;
+    if([l[i-1],x].some(y=>y&&LEGAL.test(y.n))||l[i+span]&&/^(?:rcs|siret|siren|n° ?tva|tva)\b/.test(l[i+span].n))s-=7;
+    if(BUYER.test(near))s-=6;else if(/factur|acheteur|livraison/.test(around))s-=4;
+    s+=(1-(x.y||0))*1.5;
+    out.push({a:cutA(tidyA(a)),s});
+  });
+  const b=out.sort((x,y)=>y.s-x.s)[0];
+  return b&&b.s>=3?b.a:null;
+}
+const cutA=s=>s.length<=160?s:s.slice(0,160).replace(/[\s,]+\S*$/,'');
+// « 5 RUE DE LA HUCHETTE, 75005 PARIS » : seulement la partie en capitales est réécrite
+const tidyA=s=>s.split(', ').map(p=>/\p{Ll}/u.test(p)?p:tidy(p).replace(/ (Rue|Avenue|Boulevard|Place|Quai|Cours|Impasse|Passage|Chemin|Route|Square|Bis|Ter) /g,m=>m.toLowerCase())).join(', ').replace(/^(\d+),(?= )/,'$1');
+
 function guess(lines,text,file){
   const ty=type(text),am=ty==='carte_cadeau'||ty==='avoir'?amount(text):null;let name=null;
   if(ty==='carte_cadeau'||ty==='avoir'){
@@ -111,8 +167,8 @@ function guess(lines,text,file){
     const t=title(lines,ty);name=(ty!=='reservation'&&travel(text))||null;
     if(!name){const f=goodFile(file);name=t&&t.s>=12?t.name:f||(t&&t.name);}
   }
-  return{type:ty,name,amount:am};
+  return{type:ty,name,amount:am,address:address(lines)};
 }
-const api={guess,type,amount,title,tidy,goodFile,generic:s=>GENERIC.test(norm(s))};
+const api={guess,address,type,amount,title,tidy,goodFile,generic:s=>GENERIC.test(norm(s))};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.EPGuess=api;
 })(typeof self!=='undefined'?self:globalThis);

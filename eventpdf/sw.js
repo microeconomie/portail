@@ -2,7 +2,7 @@
    Les PDF, eux, sont dans IndexedDB (store.js).
    À CHAQUE modification d'un fichier de l'app : augmenter VERSION, sinon les appareils gardent l'ancienne. */
 importScripts('store.js');
-const VERSION='11';
+const VERSION='12';
 const CACHE='eventpdf-'+VERSION;
 // vendor/ocr/ n'y est pas : 5 Mo, utiles seulement pendant un ajout, qui demande du réseau
 const FILES=['./','manifest.json','style.css','store.js','pdf.js','avantage.js','lecture.js','devine.js','app.js',
