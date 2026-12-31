@@ -269,7 +269,14 @@
   .bt-erreur { color: var(--color-bad); font-size: var(--cds-font-size-caption); }
 
   .bt-wrap { display: flex; flex-direction: column; gap: var(--cds-gap-xl); }
-  .bt-lede { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); max-width: 62ch; line-height: 1.55; }
+  /* La phrase d'accueil prend toute la largeur plutôt qu'une colonne de 62 signes : elle
+     occupait un tiers de l'écran en hauteur avant que le tableau n'apparaisse. Elle se
+     répartit en colonnes d'une quarantaine de signes, largeur à laquelle une ligne se lit
+     encore ; le navigateur en met trois sur un grand écran, deux sur un portable, une seule
+     sur un téléphone, sans qu'on ait à le lui dire. */
+  .bt-lede { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); line-height: 1.55;
+             columns: 42ch; column-gap: var(--cds-gap-xl); }
+  @media (max-width: 560px) { .bt-lede { columns: auto; } }
   .bt-lede b { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
 
   .bt-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--cds-gap-md); }
@@ -434,36 +441,6 @@
       aucune observation ne dit ce qu'ils ont donné.
     </p>
     <div class="bt-veilles" data-draw="k_veilles"></div>
-    <p class="bt-note">
-      Cette page est aussi à jour que la dernière veille, et les quatre passent toutes les quatre
-      heures. L'horodatage dit quand la veille est passée, et non quand elle a trouvé quelque
-      chose : un organisateur qui n'annonce aucune soirée est lu comme les autres, et sa carte le
-      dit. Forcer un passage ouvre sa page de lancement, puis cette page guette le résultat ;
-      c'est utile pour voir tout de suite l'effet d'un changement, sans attendre le tour suivant.
-    </p>
-
-    <div class="bt-tiles">
-      <div class="bt-tile">
-        <span class="bt-tile-k">Talks recensés</span>
-        <span class="bt-tile-v" data-draw="t_total" data-source="c_total">—</span>
-        <span class="bt-tile-n">Quatre organisateurs</span>
-      </div>
-      <div class="bt-tile">
-        <span class="bt-tile-k">Part de complets</span>
-        <span class="bt-tile-v" data-draw="t_complets" data-source="c_complets">—</span>
-        <span class="bt-tile-n" data-draw="t_complets_n">—</span>
-      </div>
-      <div class="bt-tile">
-        <span class="bt-tile-k">Délai médian</span>
-        <span class="bt-tile-v" data-draw="t_median" data-source="c_median">—</span>
-        <span class="bt-tile-n" data-draw="t_median_n">—</span>
-      </div>
-      <div class="bt-tile">
-        <span class="bt-tile-k">Thématique la plus courue</span>
-        <span class="bt-tile-v" style="font-size:1.15rem" data-draw="t_theme" data-source="c_theme_star">—</span>
-        <span class="bt-tile-n" data-draw="t_theme_n">—</span>
-      </div>
-    </div>
   </section>
 
   <nav class="bt-onglets" role="tablist" aria-label="Vues">
@@ -527,6 +504,39 @@
   </div>
 
   <div class="bt-panneau" data-panneau="stats" hidden>
+  <section class="bt-sec" id="chiffres">
+    <div class="bt-tiles">
+      <div class="bt-tile">
+        <span class="bt-tile-k">Talks recensés</span>
+        <span class="bt-tile-v" data-draw="t_total" data-source="c_total">—</span>
+        <span class="bt-tile-n">Quatre organisateurs</span>
+      </div>
+      <div class="bt-tile">
+        <span class="bt-tile-k">Part de complets</span>
+        <span class="bt-tile-v" data-draw="t_complets" data-source="c_complets">—</span>
+        <span class="bt-tile-n" data-draw="t_complets_n">—</span>
+      </div>
+      <div class="bt-tile">
+        <span class="bt-tile-k">Délai médian</span>
+        <span class="bt-tile-v" data-draw="t_median" data-source="c_median">—</span>
+        <span class="bt-tile-n" data-draw="t_median_n">—</span>
+      </div>
+      <div class="bt-tile">
+        <span class="bt-tile-k">Thématique la plus courue</span>
+        <span class="bt-tile-v" style="font-size:1.15rem" data-draw="t_theme" data-source="c_theme_star">—</span>
+        <span class="bt-tile-n" data-draw="t_theme_n">—</span>
+      </div>
+    </div>
+    <p class="bt-note">
+      Ces chiffres sont aussi à jour que la dernière veille, et les quatre passent toutes les
+      quatre heures. Sur l'accueil, l'horodatage de chaque organisateur dit quand sa veille est
+      passée, et non quand elle a trouvé quelque chose : un organisateur qui n'annonce aucune
+      soirée est lu comme les autres, et sa carte le dit. Le bouton « Forcer la veille » de ces
+      cartes ouvre la page de lancement du passage, puis l'accueil en guette le résultat ; c'est
+      utile pour voir tout de suite l'effet d'un changement, sans attendre le tour suivant.
+    </p>
+  </section>
+
   <section class="bt-sec" id="delais">
     <h2>Combien de jours pour se remplir</h2>
     <p class="bt-note">
