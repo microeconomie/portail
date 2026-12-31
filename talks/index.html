@@ -269,14 +269,11 @@
   .bt-erreur { color: var(--color-bad); font-size: var(--cds-font-size-caption); }
 
   .bt-wrap { display: flex; flex-direction: column; gap: var(--cds-gap-xl); }
-  /* La phrase d'accueil prend toute la largeur plutôt qu'une colonne de 62 signes : elle
-     occupait un tiers de l'écran en hauteur avant que le tableau n'apparaisse. Elle se
-     répartit en colonnes d'une quarantaine de signes, largeur à laquelle une ligne se lit
-     encore ; le navigateur en met trois sur un grand écran, deux sur un portable, une seule
-     sur un téléphone, sans qu'on ait à le lui dire. */
-  .bt-lede { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); line-height: 1.55;
-             columns: 42ch; column-gap: var(--cds-gap-xl); }
-  @media (max-width: 560px) { .bt-lede { columns: auto; } }
+  /* La phrase d'accueil court sur toute la largeur plutôt que dans une colonne de 62
+     signes : elle occupait un tiers de l'écran en hauteur avant que le tableau n'apparaisse.
+     D'abord essayée en colonnes, elle donnait l'illusion de légender les quatre cartes
+     d'organisateurs posées juste dessous ; elle reste donc d'un seul tenant. */
+  .bt-lede { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); line-height: 1.55; }
   .bt-lede b { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
 
   .bt-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--cds-gap-md); }
