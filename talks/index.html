@@ -670,7 +670,8 @@
       soirée, « (3) » pour la troisième, tous organisateurs confondus et dans l'ordre des dates
       de talk. Deux écritures d'un même nom sont rapprochées en ignorant accents, ponctuation et
       titre de civilité, ce qui rate encore les pseudonymes et les homonymes.</p>
-      <p><b>Les statistiques ne portent que sur les talks passés et tranchés.</b> Un talk à
+      <p><b>Les statistiques ne comptent que les soirées passées dont on connaît le
+      résultat.</b> Un talk à
       venir ne peut qu'être déjà complet ou encore en vente, jamais raté : le compter dans une
       part de complets n'ajoute que des succès. Le 31 décembre 2026, les onze talks à venir au
       sort connu étaient complets à 100 %, contre 83 % pour les talks passés. Le délai souffrait
@@ -684,7 +685,7 @@
       talks passés sans verdict sont surtout de vieilles fiches et des talks dont la source
       datait mal ses observations. C'est pourquoi chaque chiffre est affiché avec le nombre de
       talks sur lequel il repose, et pourquoi les parts par tag restent grisées sous quatre
-      talks tranchés.</p>
+      soirées au résultat connu.</p>
       <p><b>Les tags sont une classification maison</b>, et un tag peu représenté ne dit rien
       de solide. Les tags d'un talk neuf sont posés par la veille, qui lit son titre et son
       intervenant et choisit dans la liste du moment ; tout le reste se corrige à la main.
@@ -1366,9 +1367,9 @@
     };
     // ---- le périmètre des statistiques ----
     // Une part ou une médiane ne vaut que sur des talks dont la soirée est passée et dont
-    // le sort est tranché. Un talk à venir ne peut qu'être déjà complet ou encore en vente,
+    // on connaît le résultat. Un talk à venir ne peut qu'être déjà complet ou en vente,
     // jamais raté : le compter n'ajoute que des succès, et le 31 décembre 2026 les onze
-    // talks à venir tranchés étaient complets à 100 %. De même pour le délai : parmi les
+    // talks à venir au résultat connu étaient complets à 100 %. De même pour le délai : parmi les
     // talks à venir, seuls les plus rapides ont eu le temps de se remplir, les lents sont
     // encore en vente et invisibles. Leur médiane était de 4,8 jours contre 9,8 pour les
     // talks passés, et les mélanger tirait la mesure d'un jour et demi vers le bas.
@@ -1389,13 +1390,13 @@
     fn: (talks) => talks.length,
   });
   dash.calc('c_cohorte', {
-    inputs: ['talks'], title: 'Talks passés et tranchés',
+    inputs: ['talks'], title: 'Soirées passées dont on connaît le résultat',
     description: 'Talks dont la soirée a eu lieu et dont on sait si elle a fait le plein : les seuls sur lesquels une part de complets veut dire quelque chose. Les talks à venir, les annulés et ceux dont le sort n’a pas pu être observé en sont exclus.',
     fn: (talks) => talks.filter(BT.exploitable).length,
   });
   dash.calc('c_complets', {
     inputs: ['talks'], title: 'Talks passés ayant fait le plein',
-    description: 'Parmi les talks passés et tranchés, ceux qui se sont remplis.',
+    description: 'Parmi les soirées passées dont on connaît le résultat, celles qui ont fait le plein.',
     fn: (talks) => talks.filter((t) => BT.exploitable(t) && t.statut === 'complet').length,
   });
   dash.calc('c_mesures', {
@@ -1448,7 +1449,7 @@
   dash.calc('c_themes', {
     inputs: ['talks'], title: 'Taux de complet par tag',
     description: 'Pour chaque tag : nombre de talks recensés, et part de complets parmi ceux '
-      + 'dont la soirée est passée et le sort tranché. Un talk portant plusieurs tags compte '
+      + 'dont la soirée est passée et dont on connaît le résultat. Un talk portant plusieurs tags compte '
       + 'dans chacun, donc les parts ne font pas 100 %.',
     fn: (talks) => {
       const m = new Map();
@@ -1468,7 +1469,7 @@
   });
   dash.calc('c_theme_star', {
     inputs: ['talks'], title: 'Tag au plus fort taux de complet',
-    description: 'Tag porté par au moins six talks passés et tranchés, et affichant la plus forte part de complets. Le seuil est monté de quatre à six le 31 décembre 2026, quand les statistiques se sont resserrées sur les talks passés : sur une cohorte de cinquante-quatre talks, quatre ne disent rien.',
+    description: 'Tag porté par au moins six soirées passées dont on connaît le résultat, et affichant la plus forte part de complets. Le seuil est monté de quatre à six le 31 décembre 2026, quand les statistiques se sont resserrées sur les soirées passées : sur cinquante-quatre soirées en tout, quatre ne disent rien.',
     fn: (talks) => {
       const m = new Map();
       talks.forEach((t) => {
@@ -1486,7 +1487,7 @@
   });
   dash.calc('c_orgas', {
     inputs: ['talks'], title: 'Synthèse par organisateur',
-    description: 'Pour chaque organisateur : nombre de talks recensés, part de complets parmi les talks passés et tranchés, et délai médian des talks passés mesurables.',
+    description: 'Pour chaque organisateur : nombre de talks recensés, part de complets parmi les soirées passées dont on connaît le résultat, et délai médian mesuré sur les soirées passées.',
     fn: (talks) => {
       const m = new Map();
       talks.forEach((t) => {
@@ -1685,7 +1686,7 @@
   setInterval(rafraichirSuivis, 1000);
   txt('t_total', () => BT.nb(dash.data('c_total').data));
   // La tuile montre la part, et sa note le dénominateur : un pourcentage seul aurait l'air
-  // solide alors qu'il ne repose que sur les talks dont le sort a pu être tranché.
+  // solide alors qu'il ne repose que sur les soirées dont le résultat a pu être observé.
   txt('t_complets', () => {
     const c = dash.data('c_complets').data, n = dash.data('c_cohorte').data;
     return typeof c === 'number' && typeof n === 'number' && n ? `${Math.round((100 * c) / n)} %` : '—';
@@ -1699,16 +1700,16 @@
   dash.draw('t_complets_n', (el) => {
     const c = dash.data('c_complets').data, n = dash.data('c_cohorte').data;
     el.textContent = typeof c === 'number' && typeof n === 'number'
-      ? `${c} sur ${n} talks passés et tranchés` : '—';
+      ? `${c} complets sur ${n} soirées passées dont on connaît le résultat` : '—';
   });
   dash.draw('t_median_n', (el) => {
     const n = dash.data('c_mesures').data;
-    el.textContent = typeof n === 'number' ? `sur ${n} talks passés mesurés` : '—';
+    el.textContent = typeof n === 'number' ? `mesuré sur ${n} soirées passées` : '—';
   });
   dash.draw('t_theme_n', (el) => {
     const t = dash.data('c_theme_star').data;
     const r = (dash.data('c_themes').data || []).find((x) => x.theme === t);
-    el.textContent = r ? `${r.taux} % de complets sur ${r.connus} talks tranchés` : '—';
+    el.textContent = r ? `${r.taux} % de complets sur ${r.connus} soirées au résultat connu` : '—';
   });
 </script>
 
@@ -1832,9 +1833,9 @@
       maxForce: 100,
       bulle: (d) => [
         bout('b', d.theme, true),
-        bout('span', `${d.complets} complets sur ${d.connus} talks passés et tranchés`),
+        bout('span', `${d.complets} complets sur ${d.connus} soirées passées dont on connaît le résultat`),
         document.createElement('br'),
-        bout('span', d.connus < 4 ? 'Trop peu de talks tranchés pour en tirer une tendance' : `${d.talks} talks recensés au total, à venir compris`),
+        bout('span', d.connus < 4 ? 'Moins de quatre soirées au résultat connu : rien à en tirer' : `${d.talks} talks recensés au total, à venir compris`),
       ],
     });
   });
@@ -1847,11 +1848,11 @@
       lignes: l,
       etiquette: (d) => d.organisateur,
       valeur: (d) => d.talks,
-      suffixe: (d) => `${d.talks} talks  ·  ${d.taux === null ? 'rien de tranché' : `${d.taux} % complets sur ${d.connus} tranchés`}`,
+      suffixe: (d) => `${d.talks} talks  ·  ${d.taux === null ? 'aucune soirée au résultat connu' : `${d.connus} soirées au résultat connu  ·  ${d.taux} % de complets`}`,
       couleur: () => dash.colors[1] || dash.colors[0],
       bulle: (d) => [
         bout('b', d.organisateur, true),
-        bout('span', `${d.complets} complets sur ${d.connus} talks passés et tranchés`),
+        bout('span', `${d.complets} complets sur ${d.connus} soirées passées dont on connaît le résultat`),
         document.createElement('br'),
         bout('span', d.delai_median === null ? 'Délai de remplissage non mesurable' : `Délai médian : ${BT.nb(d.delai_median, 1)} jours`),
       ],
